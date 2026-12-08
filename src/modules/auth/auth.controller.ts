@@ -26,6 +26,7 @@ import {
   CurrentUser,
   UsuarioAutenticado,
 } from './decorators/current-user.decorator';
+import { LimiteIntentos } from './decorators/limite-intentos.decorator';
 import { Public } from './decorators/public.decorator';
 import { CuentaService } from './cuenta.service';
 import { AuthResponseDto } from './dto/auth-response.dto';
@@ -69,6 +70,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('registro')
   @ApiOperation({
     summary: 'Registrar una cuenta de cliente y obtener su JWT',
@@ -87,6 +89,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('login')
   @HttpCode(200)
   @ApiOperation({
@@ -158,6 +161,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('verificar-email')
   @HttpCode(200)
   @ApiOperation({
@@ -176,6 +180,7 @@ export class AuthController {
     );
   }
 
+  @LimiteIntentos()
   @Post('reenviar-verificacion')
   @HttpCode(202)
   @ApiBearerAuth()
@@ -195,6 +200,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('olvide-password')
   @HttpCode(202)
   @ApiOperation({
@@ -209,6 +215,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('restablecer-password')
   @HttpCode(200)
   @ApiOperation({
@@ -226,6 +233,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('google')
   @HttpCode(200)
   @ApiOperation({
@@ -248,6 +256,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('facebook')
   @HttpCode(200)
   @ApiOperation({
@@ -280,6 +289,7 @@ export class UsuariosAuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Public()
+  @LimiteIntentos()
   @Post()
   @ApiOperation({
     summary:
@@ -293,6 +303,7 @@ export class UsuariosAuthController {
   }
 
   @Public()
+  @LimiteIntentos()
   @Post('login')
   @HttpCode(200)
   @ApiOperation({

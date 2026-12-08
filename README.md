@@ -9,11 +9,12 @@ comprar, pagar y seguir un pedido. Suma perfiles de libreros con secciones curad
 recomendaciones según géneros e historial de compras, club de lectura, reseñas y listas de
 deseos. El catálogo se enriquece con metadatos de la API gratuita de **Open Library**.
 
-> Entrega correspondiente al **Hito 3** del Bootcamp DCC — Universidad de Chile. Versión **0.4.3**.
+> Entrega Final del Bootcamp DCC — Universidad de Chile. Versión **0.5.0**.
 
 | Recurso | Enlace |
 |---|---|
-| Swagger (desplegado) | http://3.131.220.134:3000/docs |
+| Swagger con HTTPS | https://3-131-220-134.sslip.io/docs |
+| Swagger (HTTP, puerto 3000) | http://3.131.220.134:3000/docs |
 | URL base de la API | http://3.131.220.134:3000 |
 | Versión desplegada | http://3.131.220.134:3000/health |
 | Imagen en Docker Hub | [`montseastica/leeconnos-backend`](https://hub.docker.com/r/montseastica/leeconnos-backend) |
@@ -24,6 +25,7 @@ deseos. El catálogo se enriquece con metadatos de la API gratuita de **Open Lib
 | **Funcional** | auth (JWT con cookies HttpOnly, refresh y logout, verificación de correo, recuperación de contraseña, Google y Facebook), usuarios, direcciones guardadas, catálogo con filtros y categorías del menú, imágenes (portada y galería), carrito, cupones, pedidos (también como invitado), reseñas, libreros y preguntas al librero, recomendaciones, listas de deseos, club de lectura, newsletter | PostgreSQL (imágenes en disco) |
 | **Correos** | verificación de cuenta, recuperación de contraseña, pedidos, preguntas al librero | Se envían por SMTP si está configurado; si no, quedan en el log |
 | **Dummy con reglas predecibles** | costo de envío, pago, seguimiento | Reglas fijas |
+| **Seguridad y trazabilidad** | HTTPS con Let's Encrypt, roles y cuentas deshabilitables, límite de intentos en login, Helmet, logs en archivos con rotación diaria y `x-request-id` | Logs en el volumen `logs` |
 
 ## Contenidos
 
@@ -113,6 +115,11 @@ Antes de ejecutar el proyecto, asegúrate de tener instalados los siguientes com
    | `UPLOADS_DIR` | No | `uploads` | Carpeta de las imágenes subidas |
    | `IMAGEN_MAX_MB` | No | `2` | Tamaño máximo por imagen |
    | `PUBLIC_URL` | No | host de la petición | URL pública de la API, para armar la URL de las imágenes |
+   | `LOG_LEVEL` | No | `info` | Nivel mínimo de los logs: `error`, `warn`, `info`, `http`, `verbose`, `debug` |
+   | `LOG_DIR` | No | `logs` | Carpeta de los archivos de log (`/app/logs` en Docker) |
+   | `LOG_RETENCION` | No | `14d` | Días que se conservan los archivos de log antiguos |
+   | `LOG_ARCHIVOS` | No | `true` | `false` para escribir los logs solo en consola |
+   | `THROTTLE_AUTH_LIMITE` | No | `10` | Intentos por minuto y por IP en login, registro y recuperación de contraseña |
    | `ENVIO_GRATIS_DESDE` | No | `40000` | Subtotal (CLP) desde el que el despacho es gratis |
    | `SEGUIMIENTO_PASO_SEGUNDOS` | No | `60` | Segundos entre cada hito del seguimiento simulado |
    | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Solo Docker | `leeconnos` | Credenciales con que se crea el contenedor de PostgreSQL |
@@ -216,8 +223,8 @@ en [`docs/despliegue.md`](./docs/despliegue.md).
 | Máquina | AWS EC2, Ubuntu, IP elástica `3.131.220.134` |
 | Carpeta del despliegue | `~/leeconnos-backend/grupo-5-backend` (ahí están `.env` y `docker-compose.yml`) |
 | Contenedores | `grupo-5-backend-api-1` (imagen `montseastica/leeconnos-backend`) y `grupo-5-backend-db-1` (`postgres:16-alpine`) |
-| Volúmenes | `grupo-5-backend_pgdata` (base de datos) y `grupo-5-backend_uploads` (imágenes) |
-| Puertos abiertos | 22 (SSH) y 3000 (API). El 5432 solo en `127.0.0.1` |
+| Volúmenes | `grupo-5-backend_pgdata` (base de datos), `grupo-5-backend_uploads` (imágenes), `grupo-5-backend_logs` (logs) y `grupo-5-backend_caddy_data` (certificado HTTPS) |
+| Puertos abiertos | 22 (SSH), 80 y 443 (HTTPS con Caddy) y 3000 (API por HTTP). El 5432 solo en `127.0.0.1` |
 
 Los comandos de `docker compose` se ejecutan siempre desde esa carpeta: si se levanta desde
 otra, Docker crea una base de datos nueva y vacía.
@@ -447,8 +454,9 @@ log con su enlace. La configuración con Gmail está en
 
 | Versión | Contenido | Estado |
 |---|---|---|
-| 0.4.3 | Los correos de "pregunta al librero" enlazan a `/perfil-librero?librero={slug}`, la ruta del Front | Integración pendiente |
-| 0.4.2 | Ejemplos de error propios en cada respuesta de Swagger | **Desplegada** en el servidor (tags `v0.4.2` y `hito-3`) |
+| 0.5.0 | Entrega final: logs en archivos con rotación diaria y `x-request-id`, ocultamiento de tokens en los logs, límite de intentos en login, Helmet, deshabilitar usuarios (HU13), dependencias actualizadas y HTTPS documentado | Integración pendiente |
+| 0.4.3 | Los correos de "pregunta al librero" enlazan a `/perfil-librero?librero={slug}`, la ruta del Front | **Desplegada** en el servidor (tags `v0.4.3` y `hito-3`) |
+| 0.4.2 | Ejemplos de error propios en cada respuesta de Swagger | Tag `v0.4.2` |
 | 0.4.1 | Envío real de correos por SMTP | Tag `v0.4.1` |
 | 0.4.0 | Cierre del Hito 3: migraciones de TypeORM, imágenes, cookies HttpOnly, direcciones guardadas, preguntas al librero, Docker Hub | Tag `v0.4.0` |
 | 0.3.0 | Hito 3, primera parte: lo que UX diseñó y la API no tenía | — |
@@ -480,6 +488,8 @@ log con su enlace. La configuración con Gmail está en
 | [`docs/servicios.md`](./docs/servicios.md) | Endpoints, reglas dummy, códigos de error, cambios de contrato |
 | [`docs/modelo-datos.md`](./docs/modelo-datos.md) | Modelo de datos y diagrama entidad-relación |
 | [`docs/despliegue.md`](./docs/despliegue.md) | Versionado, Docker Hub, despliegue, HTTPS y cookies |
+| [`docs/seguridad.md`](./docs/seguridad.md) | HTTPS, JWT, roles, límite de intentos, secretos, imagen Docker y dependencias |
+| [`docs/logging.md`](./docs/logging.md) | Logs en archivos, rotación diaria, `x-request-id` y datos sensibles |
 | [`docs/hito3-backend.md`](./docs/hito3-backend.md) | Lo agregado en el Hito 3, estado frente al PDF y guía para el Front |
 | [`docs/hito2-backend.md`](./docs/hito2-backend.md) | Estado frente a las bases del Hito 2 y trabajo para el Hito 3 |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Flujo de ramas, commits y Pull Requests |

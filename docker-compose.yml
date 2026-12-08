@@ -40,9 +40,12 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-leeconnos}:${POSTGRES_PASSWORD:-leeconnos}@db:5432/${POSTGRES_DB:-leeconnos}
       DB_SSL: 'false'
       UPLOADS_DIR: /app/uploads
+      LOG_DIR: /app/logs
     volumes:
       # Las imágenes subidas sobreviven a cada cambio de versión.
       - uploads:/app/uploads
+      # Archivos de log (rotación diaria, 14 días): sobreviven a cada versión.
+      - logs:/app/logs
     ports:
       - '${PORT:-3000}:${PORT:-3000}'
 
@@ -70,5 +73,6 @@ services:
 volumes:
   pgdata:
   uploads:
+  logs:
   caddy_data:
   caddy_config:

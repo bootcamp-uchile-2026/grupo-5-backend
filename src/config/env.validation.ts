@@ -24,6 +24,7 @@ export function validateEnv(
     'SEGUIMIENTO_PASO_SEGUNDOS',
     'IMAGEN_MAX_MB',
     'SMTP_PORT',
+    'THROTTLE_AUTH_LIMITE',
   ]) {
     const valor = config[clave];
     if (
@@ -33,6 +34,18 @@ export function validateEnv(
     ) {
       errores.push(`${clave} debe ser numérica`);
     }
+  }
+
+  const nivelLog = typeof config.LOG_LEVEL === 'string' ? config.LOG_LEVEL : '';
+  if (
+    nivelLog &&
+    !['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'].includes(
+      nivelLog,
+    )
+  ) {
+    errores.push(
+      'LOG_LEVEL debe ser error, warn, info, http, verbose, debug o silly',
+    );
   }
 
   // Cookies de sesión: SameSite=None solo funciona con Secure (HTTPS).

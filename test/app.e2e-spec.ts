@@ -942,6 +942,7 @@ describe('LeeConNos API (e2e)', () => {
         'DatosPruebaHito31792022400001',
         'CierreHito31794355200000',
         'DatosPruebaCierreHito31794355200001',
+        'UsuariosActivos1796947200000',
       ]);
       expect(await app.get(DataSource).showMigrations()).toBe(false);
     });
@@ -1067,7 +1068,7 @@ describe('LeeConNos API (e2e)', () => {
       });
       expect(res.body.url).toMatch(/\/uploads\/[0-9a-f-]{36}\.png$/);
 
-      const ruta = new URL(res.body.url).pathname;
+      const ruta = new URL(res.body.url as string).pathname;
       const archivo = await http.get(ruta).expect(200);
       expect(archivo.headers['content-type']).toBe('image/png');
       expect((await http.get(`/libros/${FUNDACION}`)).body.portadaUrl).toBe(
@@ -1479,6 +1480,98 @@ describe('LeeConNos API (e2e)', () => {
       expect((await http.get(`/libros/${HOBBIT_SIN_STOCK}`)).body.stock).toBe(
         0,
       );
+    });
+  });
+
+  describe('Entrega final: seguridad y gestión de usuarios', () => {
+    it('responde con headers de seguridad y sin X-Powered-By', async () => {
+      const res = await http.get('/health').expect(200);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['strict-transport-security']).toBeDefined();
+      expect(res.headers['x-powered-by']).toBeUndefined();
+    });
+
+    it('reemplaza un x-request-id con caracteres no permitidos', async () => {
+      const valido = await http
+        .get('/health')
+        .set('x-request-id', 'mi-id-123')
+        .expect(200);
+      expect(valido.headers['x-request-id']).toBe('mi-id-123');
+
+      const invalido = await http
+        .get('/health')
+        .set('x-request-id', 'id falso [admin] ok')
+        .expect(200);
+      expect(invalido.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('un ADMIN deshabilita y vuelve a habilitar una cuenta', async () => {
+      const correo = `deshabilitar-${Date.now()}@leeconnos.cl`;
+      const registro = await http
+        .post('/auth/registro')
+        .send({ nombre: 'Temporal', email: correo, password: 'ClaveSegura123' })
+        .expect(201);
+      const id = registro.body.usuario.id as string;
+      const refresh = registro.body.refreshToken as string;
+      expect(registro.body.usuario.activo).toBe(true);
+
+      const admin = await login('admin@leeconnos.cl');
+      const cliente = await login('cliente@leeconnos.cl');
+
+      // Solo ADMIN, y no sobre su propia cuenta.
+      await http
+        .patch(`/usuarios/${id}/estado`)
+        .set('Authorization', `Bearer ${cliente}`)
+        .send({ activo: false })
+        .expect(403);
+      const yo = await http
+        .get('/auth/me')
+        .set('Authorization', `Bearer ${admin}`)
+        .expect(200);
+      await http
+        .patch(`/usuarios/${yo.body.id as string}/estado`)
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ activo: false })
+        .expect(403);
+
+      const deshabilitado = await http
+        .patch(`/usuarios/${id}/estado`)
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ activo: false })
+        .expect(200);
+      expect(deshabilitado.body.activo).toBe(false);
+
+      // No puede iniciar sesión, y sus sesiones abiertas ya no se renuevan.
+      const intento = await http
+        .post('/auth/login')
+        .send({ email: correo, password: 'ClaveSegura123' })
+        .expect(403);
+      expect(intento.body.error).toBe('USUARIO_DESHABILITADO');
+      await http
+        .post('/auth/refresh')
+        .send({ refreshToken: refresh })
+        .expect(401);
+
+      // El ADMIN lo ve en el listado.
+      const lista = await http
+        .get('/usuarios')
+        .set('Authorization', `Bearer ${admin}`)
+        .expect(200);
+      expect(
+        (lista.body as Array<{ id: string; activo: boolean }>).find(
+          (u) => u.id === id,
+        )?.activo,
+      ).toBe(false);
+
+      await http
+        .patch(`/usuarios/${id}/estado`)
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ activo: true })
+        .expect(200);
+      await http
+        .post('/auth/login')
+        .send({ email: correo, password: 'ClaveSegura123' })
+        .expect(200);
     });
   });
 });

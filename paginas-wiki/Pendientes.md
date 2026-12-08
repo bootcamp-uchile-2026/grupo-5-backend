@@ -1,19 +1,24 @@
-# Pendientes para la entrega final
+# Pendientes
 
-Estado al cierre del Hito 3 (versión 0.4.0). Las tareas se siguen en el tablero de GitHub Projects del equipo.
+Estado en la versión 0.5.0 (Entrega Final). Las tareas se siguen en el tablero de GitHub Projects del equipo.
 
-## Para cerrar el Hito 3
+## Hecho para la entrega final
 
-- [ ] Configurar los secrets `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN` en GitHub.
-- [ ] Integrar a `main`, crear los tags `v0.4.0` y `hito-3`, y comprobar la imagen en Docker Hub.
-- [ ] Desplegar `0.4.0` en el servidor con la imagen y demostrar el cambio a `0.4.1`.
-- [ ] Activar HTTPS (Caddy + sslip.io) para que la sesión por cookie funcione con la Web en otro dominio.
-- [ ] Revisar con Web y Mobile la integración de las cookies, el registro y los endpoints nuevos.
+- [x] Logs en archivos con rotación diaria, `x-request-id` y sin datos sensibles.
+- [x] Límite de intentos en login y registro, headers de seguridad (Helmet) y dependencias actualizadas.
+- [x] Deshabilitar usuarios (HU13).
+- [x] Configuración y documentación de HTTPS con Let's Encrypt y sslip.io.
 
-## Para la entrega final
+## Antes de la entrega
 
-- Reemplazar los dummy de pago, envío y correo por integraciones de prueba (sandbox) de proveedores reales.
-- Ranking y top de ventas a partir de los pedidos pagados.
+- [ ] Activar HTTPS en el servidor (puertos 80 y 443) y pasar Web y Mobile a la URL `https://`.
+- [ ] Configurar en el servidor las credenciales de Google y Facebook que entregue Mobile.
+- [ ] Configurar los secrets `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN` en GitHub para publicar desde Actions.
+- [ ] Crear el tag de Git de la Entrega Final.
+
+## Mejoras futuras
+
+- Reemplazar los dummy de pago y envío por integraciones de prueba (sandbox) de proveedores reales.
 - Pantallas de administración (gestión de libros, cupones y usuarios) junto con UX/UI y Frontend.
 - Respaldo automático de la base y monitoreo del servidor.
 - Pruebas unitarias por módulo, además de las e2e.

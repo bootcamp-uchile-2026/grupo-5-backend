@@ -66,6 +66,10 @@ export class Usuario {
   @Column({ name: 'version_sesion', type: 'int', default: 0 })
   versionSesion: number;
 
+  /** false: cuenta deshabilitada por un ADMIN (no puede iniciar sesión). */
+  @Column({ default: true })
+  activo: boolean;
+
   @Column({ name: 'proveedor_id', type: 'varchar', nullable: true })
   proveedorId: string | null;
 

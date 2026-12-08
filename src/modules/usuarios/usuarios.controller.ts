@@ -22,6 +22,7 @@ import {
   UsuarioAutenticado,
 } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { CambiarEstadoUsuarioDto } from './dto/cambiar-estado-usuario.dto';
 import { UpdateUsuarioDto } from './dto/update-usuario.dto';
 import { UsuarioResponseDto } from './dto/usuario-response.dto';
 import { Rol } from './entities/usuario.entity';
@@ -74,6 +75,29 @@ export class UsuariosController {
   ): Promise<UsuarioResponseDto> {
     this.exigirPropietario(id, actual);
     return UsuarioResponseDto.desde(await this.usuarios.actualizar(id, dto));
+  }
+
+  @Patch(':id/estado')
+  @Roles(Rol.ADMIN)
+  @ApiOperation({
+    summary: 'Habilitar o deshabilitar una cuenta (solo ADMIN)',
+    description:
+      'Una cuenta deshabilitada no puede iniciar sesión ni renovar su sesión (403 USUARIO_DESHABILITADO) y conserva sus pedidos y reseñas. Un ADMIN no puede deshabilitar su propia cuenta.',
+  })
+  @ApiOkResponse({ type: UsuarioResponseDto })
+  @ApiErrores(400, 401, 403, 404)
+  async cambiarEstado(
+    @Param('id', UuidPipe) id: string,
+    @Body() dto: CambiarEstadoUsuarioDto,
+    @CurrentUser() actual: UsuarioAutenticado,
+  ): Promise<UsuarioResponseDto> {
+    if (id === actual.id && !dto.activo)
+      throw new PermisoDenegadoException(
+        'Un administrador no puede deshabilitar su propia cuenta',
+      );
+    return UsuarioResponseDto.desde(
+      await this.usuarios.cambiarEstado(id, dto.activo),
+    );
   }
 
   @Delete(':id')

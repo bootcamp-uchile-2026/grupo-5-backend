@@ -149,6 +149,17 @@ export class UsuariosService {
   }
 
   /** Invalida los refresh tokens del usuario (cerrar sesión). */
+  /**
+   * Habilita o deshabilita una cuenta. Al deshabilitarla se invalidan sus
+   * refresh tokens, así que no puede renovar la sesión en ningún dispositivo.
+   */
+  async cambiarEstado(id: string, activo: boolean): Promise<Usuario> {
+    const usuario = await this.obtener(id);
+    usuario.activo = activo;
+    if (!activo) usuario.versionSesion += 1;
+    return this.repo.save(usuario);
+  }
+
   async incrementarVersionSesion(id: string): Promise<void> {
     await this.repo.increment({ id }, 'versionSesion', 1);
   }
