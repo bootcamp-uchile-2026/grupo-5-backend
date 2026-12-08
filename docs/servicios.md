@@ -406,3 +406,33 @@ Sin `SMTP_HOST`, siguen quedando solo en el log. Configuración en `despliegue.m
 | `LIMITE_DIRECCIONES` | 409 | Ya tiene 10 direcciones guardadas |
 | `DIRECCION_AMBIGUA` | 400 | Se enviaron `direccion` y `direccionId` |
 | `PREGUNTA_NO_ENCONTRADA` | 404 | La pregunta no existe para ese librero |
+
+## 8. Entrega final (versión 0.5.0)
+
+### Gestión de usuarios (HU13)
+
+| Método y ruta | Acceso | Qué hace |
+|---|---|---|
+| `GET /usuarios` | ADMIN | Lista las cuentas; cada una trae `activo` |
+| `GET /usuarios/{id}` | La propia o ADMIN | Consulta una cuenta |
+| `PATCH /usuarios/{id}` | La propia o ADMIN | Modifica nombre, géneros, avatar o contraseña |
+| `PATCH /usuarios/{id}/estado` | ADMIN | `{ "activo": false }` deshabilita la cuenta y cierra sus sesiones; `true` la habilita |
+| `DELETE /usuarios/{id}` | La propia o ADMIN | Elimina la cuenta (409 si tiene pedidos) |
+
+Una cuenta deshabilitada conserva sus pedidos y reseñas, pero no puede iniciar sesión, renovar la sesión
+ni entrar con Google o Facebook. Un ADMIN no puede deshabilitar su propia cuenta.
+
+### Seguridad y trazabilidad
+
+- Registro, login, verificación de correo, recuperación de contraseña y acceso social: máximo
+  `THROTTLE_AUTH_LIMITE` peticiones por minuto y por IP (10 por defecto).
+- Todas las respuestas traen headers de seguridad (Helmet) y el header `x-request-id`.
+- Logs en archivos con rotación diaria y sin datos sensibles: [`logging.md`](./logging.md).
+- Medidas de seguridad: [`seguridad.md`](./seguridad.md).
+
+### Códigos de error nuevos
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `USUARIO_DESHABILITADO` | 403 | La cuenta fue deshabilitada por un ADMIN (login, refresh o acceso social) |
+| `DEMASIADAS_SOLICITUDES` | 429 | Se superó el límite de intentos por minuto en una ruta de autenticación |

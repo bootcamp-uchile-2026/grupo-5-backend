@@ -6,9 +6,20 @@ import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { configurarApp } from './app.setup';
 import { VERSION_APP } from './config/version';
+import { crearLogger } from './common/logging/logger';
+
+// Las variables del .env se cargan antes de crear el logger, que las usa
+// (LOG_DIR, LOG_LEVEL...). En Docker ya vienen en el entorno.
+try {
+  process.loadEnvFile();
+} catch {
+  // Sin archivo .env: se usan las variables del entorno.
+}
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: crearLogger(),
+  });
   const config = app.get(ConfigService);
 
   configurarApp(app);

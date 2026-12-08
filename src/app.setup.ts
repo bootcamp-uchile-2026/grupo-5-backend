@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { origenesPermitidos } from './config/origenes';
 import {
@@ -18,6 +19,15 @@ export function configurarApp(app: NestExpressApplication): void {
 
   // Detrás de un proxy (Caddy) req.protocol y req.secure reflejan el HTTPS real.
   app.set('trust proxy', 1);
+  // Headers de seguridad (HSTS, nosniff, frameguard, sin X-Powered-By...).
+  // Sin CSP: la API solo entrega JSON e imágenes, y Swagger UI usa scripts en
+  // línea. Las imágenes de /uploads se pueden mostrar desde la Web y Mobile.
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(cookieParser());
 
   // Validación de entrada: rechaza campos no declarados en el DTO y aplica

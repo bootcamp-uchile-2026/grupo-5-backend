@@ -14,6 +14,7 @@ cuenta (`synchronize: false`).
 | 4 | `DatosPruebaHito31792022400001` | Hito 3: categorías del menú, 51 libros más, 10 cuentas, 5 libreros, reseñas, cupones y un club |
 | 5 | `CierreHito31794355200000` | Imágenes subidas, direcciones guardadas, preguntas al librero, RUT/ciudad/código postal del despacho y versión de sesión |
 | 6 | `DatosPruebaCierreHito31794355200001` | Subgénero de todos los libros, galería y video para la demo |
+| 7 | `UsuariosActivos1796947200000` | Entrega final: `usuarios.activo`, para deshabilitar cuentas sin borrarlas (HU13) |
 
 - **Al arrancar**, la API aplica las migraciones pendientes (`DB_MIGRAR_AL_INICIAR=true`): en el servidor
   basta con levantar una versión nueva de la imagen.
@@ -80,6 +81,7 @@ erDiagram
         varchar proveedor_auth "LOCAL | GOOGLE | FACEBOOK"
         varchar proveedor_id
         int version_sesion "cerrar sesión invalida los refresh"
+        boolean activo "false: deshabilitada por un ADMIN"
         timestamptz creado_en
         timestamptz actualizado_en
     }
@@ -335,5 +337,6 @@ Se omiten las fechas de creación y actualización que no aportan a la relación
 | Restricciones `CHECK` e índices únicos parciales | La base rechaza por sí sola stock negativo, totales que no cuadran, dos pagos aprobados por pedido o dos direcciones predeterminadas |
 | Imágenes en disco, metadatos en `imagenes` | Los archivos los sirve el servidor de estáticos (`/uploads`); la base guarda quién los subió, para qué libro y su URL. En Docker la carpeta es un volumen |
 | `version_sesion` en `usuarios` | Cerrar sesión invalida todos los refresh tokens del usuario sin tener que guardar cada token |
+| Deshabilitar usuarios (`activo`) en vez de borrarlos | La cuenta conserva sus pedidos y reseñas; borrarla es imposible si tiene pedidos |
 | `pagos` no guarda número de tarjeta ni CVV | Solo los últimos 4 dígitos, aunque la pasarela sea ficticia |
 | `tokens_usuario` guarda el SHA-256 | Si la base se filtra, los enlaces de verificación y recuperación no se pueden usar |

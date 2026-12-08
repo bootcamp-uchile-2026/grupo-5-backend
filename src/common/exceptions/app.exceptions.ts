@@ -75,6 +75,16 @@ export class PermisoDenegadoException extends AppException {
   }
 }
 
+export class UsuarioDeshabilitadoException extends AppException {
+  constructor() {
+    super(
+      'USUARIO_DESHABILITADO',
+      'La cuenta está deshabilitada. Contacta a la librería para reactivarla',
+      HttpStatus.FORBIDDEN,
+    );
+  }
+}
+
 export class OrigenNoPermitidoException extends AppException {
   constructor(origen: string) {
     super(

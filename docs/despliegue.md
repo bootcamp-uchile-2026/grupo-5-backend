@@ -153,7 +153,58 @@ docker compose exec api npm run typeorm -- migration:show
 docker compose exec api npm run typeorm -- migration:revert
 ```
 
-## 4. HTTPS y cookies de sesión
+## 4. HTTPS con Let's Encrypt y sslip.io
+
+La API se publica con HTTPS mediante **Caddy**, un proxy inverso que obtiene y renueva solo un
+certificado de **Let's Encrypt**. El dominio es gratuito: [sslip.io](https://sslip.io) resuelve
+`3-131-220-134.sslip.io` a la IP `3.131.220.134`, así que no hay que comprar ni configurar un DNS.
+
+```
+Cliente ──HTTPS:443──► Caddy (certificado Let's Encrypt) ──HTTP interno──► api:3000 ──► db:5432
+```
+
+Caddy corre en el perfil `https` de `docker-compose.yml` y su configuración está en `Caddyfile`. El
+certificado se guarda en el volumen `caddy_data`, así que no se vuelve a pedir en cada reinicio.
+
+### Activar HTTPS (una sola vez)
+
+1. En la consola de AWS, en el **Security Group** de la instancia, agregar reglas de entrada para los
+   puertos **80** (Let's Encrypt valida el dominio por ahí) y **443**, desde `0.0.0.0/0`.
+2. En el `.env` del servidor:
+
+   ```
+   DOMINIO=3-131-220-134.sslip.io
+   PUBLIC_URL=https://3-131-220-134.sslip.io
+   ```
+
+3. Levantar Caddy junto con la API:
+
+   ```bash
+   docker compose --profile https up -d
+   docker compose logs https | grep -i certificate
+   ```
+
+   Debe aparecer `certificate obtained successfully`.
+
+4. Actualizar las URLs de las imágenes ya subidas, que se guardaron con `http://IP:3000`:
+
+   ```bash
+   docker compose exec db psql -U leeconnos -c "UPDATE imagenes SET url = replace(url, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io'); UPDATE libros SET portada_url = replace(portada_url, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io'), galeria = array(SELECT replace(g, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io') FROM unnest(galeria) g);"
+   ```
+
+### Demostrar el acceso seguro
+
+```bash
+curl -sI https://3-131-220-134.sslip.io/health        # HTTP/2 200 y strict-transport-security
+curl -sI http://3-131-220-134.sslip.io/health         # 308: redirige a https
+curl -vs https://3-131-220-134.sslip.io/health 2>&1 | grep -E "issuer|expire date"   # Let's Encrypt
+```
+
+En el navegador, `https://3-131-220-134.sslip.io/docs` muestra el candado. Web y Mobile deben usar
+`https://3-131-220-134.sslip.io` como URL base de la API. El puerto 3000 sigue abierto por HTTP para no
+cortar a los clientes durante la transición; cuando todos usen HTTPS se puede cerrar en el Security Group.
+
+### Cookies de sesión de la Web
 
 La Aplicación Web guarda la sesión en cookies HttpOnly (`lcn_access`, `lcn_refresh`). El navegador solo
 las envía entre dominios distintos si son `SameSite=None; Secure`, y `Secure` exige HTTPS.
@@ -164,27 +215,15 @@ las envía entre dominios distintos si son `SameSite=None; Secure`, y `Secure` e
 | Web en `localhost:5173` y API en el servidor por IP | — | — | No funciona: usar HTTPS o el header `Authorization` |
 | Web y API en dominios distintos, ambos con HTTPS | `true` | `none` | Sí |
 
-Activar HTTPS con Caddy y [sslip.io](https://sslip.io) (un dominio gratuito que apunta a la IP del servidor):
+Si la Web se publica en otro dominio con HTTPS (por ejemplo en Google Cloud), agregar al `.env`:
 
-1. Abrir los puertos **80** y **443** en el Security Group de la instancia.
-2. En el `.env`:
+```
+COOKIE_SECURE=true
+COOKIE_SAMESITE=none
+CORS_ORIGIN=https://url-de-la-web,http://localhost:5173
+```
 
-   ```
-   DOMINIO=3-131-220-134.sslip.io
-   PUBLIC_URL=https://3-131-220-134.sslip.io
-   COOKIE_SECURE=true
-   COOKIE_SAMESITE=none
-   CORS_ORIGIN=https://url-de-la-web,http://localhost:5173
-   ```
-
-3. Levantar con el perfil `https`:
-
-   ```bash
-   docker compose --profile https up -d
-   ```
-
-Caddy pide y renueva solo el certificado. La API queda en `https://3-131-220-134.sslip.io` y Swagger en
-`/docs`. Safari bloquea las cookies de terceros aunque sean `SameSite=None`; la solución definitiva es
+Safari bloquea las cookies de terceros aunque sean `SameSite=None`; la solución definitiva es
 publicar Web y API bajo el mismo dominio (por ejemplo `app.dominio.cl` y `api.dominio.cl` con
 `COOKIE_DOMAIN=.dominio.cl`).
 
@@ -221,7 +260,9 @@ con `POST /auth/reenviar-verificacion`. Gmail permite unos 500 correos al día, 
 
 | Tarea | Comando |
 |---|---|
-| Logs de la API (cada línea lleva el `x-request-id`) | `docker compose logs -f api` |
+| Logs de la API en vivo (cada línea lleva el `x-request-id`) | `docker compose logs -f api` |
+| Archivos de log (rotación diaria, ver [`logging.md`](./logging.md)) | `docker compose exec api ls /app/logs` |
+| Eventos de una petición | `docker compose exec api sh -c 'grep -h "<requestId>" /app/logs/leeconnos-*.log'` |
 | Versión desplegada | `curl http://localhost:3000/health` |
 | Estado de las migraciones | `docker compose exec api npm run typeorm -- migration:show` |
 | Reponer stock antes de una demo | `docker compose exec api npm run db:reset-stock` |

@@ -23,8 +23,9 @@ const html = (texto: string) =>
  *
  *  - Con SMTP_HOST configurado, se envían de verdad por SMTP (Gmail con
  *    contraseña de aplicación, Resend, SendGrid, Mailtrap...).
- *  - Sin SMTP_HOST (desarrollo, pruebas), quedan en el log en formato JSON con
- *    su enlace, para poder completar los flujos sin bandeja real.
+ *  - Sin SMTP_HOST (desarrollo, pruebas), quedan en el log, para poder
+ *    completar los flujos sin bandeja real. El enlace (que lleva un token) solo
+ *    se escribe fuera de producción: en NODE_ENV=production nunca va al log.
  *
  * Si el proveedor falla, el error queda en el log y la operación que originó
  * el correo (registro, pedido...) no se interrumpe: el usuario puede pedir que
@@ -75,19 +76,25 @@ export class MailService {
 
   async enviar(correo: Correo): Promise<void> {
     if (!this.transporte) {
-      this.logger.log(JSON.stringify({ evento: 'correo_enviado', ...correo }));
+      const produccion = this.config.get('NODE_ENV') === 'production';
+      this.logger.log({
+        message: `Correo (sin SMTP) a ${correo.para}: ${correo.asunto}`,
+        evento: 'correo_enviado',
+        para: correo.para,
+        asunto: correo.asunto,
+        ...(produccion ? {} : { enlace: correo.enlace }),
+      });
       return;
     }
     try {
       await this.transporte.sendMail(this.armar(correo));
       // El enlace no se escribe en el log: con envío real contiene un token válido.
-      this.logger.log(
-        JSON.stringify({
-          evento: 'correo_enviado',
-          para: correo.para,
-          asunto: correo.asunto,
-        }),
-      );
+      this.logger.log({
+        message: `Correo enviado a ${correo.para}: ${correo.asunto}`,
+        evento: 'correo_enviado',
+        para: correo.para,
+        asunto: correo.asunto,
+      });
     } catch (error) {
       this.logger.error(
         `No se pudo enviar el correo "${correo.asunto}" a ${correo.para}: ${(error as Error).message}`,

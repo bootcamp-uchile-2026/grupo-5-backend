@@ -10,6 +10,7 @@ import { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
 import { RequestContext } from '../context/request-context';
 import { AppException } from '../exceptions/app.exceptions';
+import { ocultarEnUrl } from '../logging/sensibles';
 
 interface ErrorResuelto {
   statusCode: number;
@@ -26,6 +27,12 @@ const CODIGO_POR_ESTADO: Record<number, string> = {
   409: 'CONFLICTO',
   413: 'ARCHIVO_DEMASIADO_GRANDE',
   415: 'TIPO_ARCHIVO_NO_PERMITIDO',
+  429: 'DEMASIADAS_SOLICITUDES',
+};
+
+/** Mensajes en español para errores estándar cuyo texto original viene en inglés. */
+const MENSAJE_POR_ESTADO: Record<number, string> = {
+  429: 'Demasiados intentos. Espera un minuto antes de volver a intentarlo',
 };
 
 /**
@@ -47,7 +54,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const { statusCode, errorCode, message, detalles } =
       this.resolve(exception);
-    const linea = `[${requestId}] ${request.method} ${request.originalUrl} -> ${statusCode} ${errorCode}: ${message}`;
+    const ruta = ocultarEnUrl(request.originalUrl);
+    const evento = {
+      message: `${request.method} ${ruta} -> ${statusCode} ${errorCode}: ${message}`,
+      requestId,
+      metodo: request.method,
+      ruta,
+      estado: statusCode,
+      error: errorCode,
+    };
 
     if (statusCode >= 500) {
       // El stack solo interesa en errores inesperados, no en los de negocio (p. ej. pasarela caída).
@@ -55,9 +70,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
         exception instanceof AppException
           ? undefined
           : ((exception as Error)?.stack ?? String(exception));
-      this.logger.error(linea, stack);
+      this.logger.error({ ...evento, stack });
     } else {
-      this.logger.warn(linea);
+      this.logger.warn(evento);
     }
 
     response.status(statusCode).json({
@@ -66,7 +81,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message,
       ...(detalles?.length ? { detalles } : {}),
       timestamp: new Date().toISOString(),
-      path: request.originalUrl,
+      path: ruta,
       requestId,
     });
   }
@@ -100,7 +115,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return {
         statusCode,
         errorCode: CODIGO_POR_ESTADO[statusCode] ?? 'ERROR_HTTP',
-        message: typeof original === 'string' ? original : exception.message,
+        message:
+          MENSAJE_POR_ESTADO[statusCode] ??
+          (typeof original === 'string' ? original : exception.message),
       };
     }
 
