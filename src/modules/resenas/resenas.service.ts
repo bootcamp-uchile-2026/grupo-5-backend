@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import {
   PermisoDenegadoException,
   ResenaDuplicadaException,
@@ -84,20 +84,25 @@ export class ResenasService {
     if (await this.repo.existsBy({ libroId, usuarioId: autor.id }))
       throw new ResenaDuplicadaException();
 
-    const resena = await this.repo.save(
-      this.repo.create({
-        libroId,
-        usuarioId: autor.id,
-        tipo:
-          autor.rol === Rol.LIBRERO ? TipoResena.LIBRERO : TipoResena.LECTOR,
-        calificacion: dto.calificacion,
-        titulo: dto.titulo ?? null,
-        comentario: dto.comentario,
-        verificada: await this.comproElLibro(autor.id, libroId),
-      }),
-    );
-    await this.recalcular(libroId);
-    return this.obtener(resena.id);
+    const verificada = await this.comproElLibro(autor.id, libroId);
+    // La reseña y la calificación del libro se guardan juntas o ninguna.
+    const id = await this.dataSource.transaction(async (tx) => {
+      const resena = await tx.save(
+        tx.create(Resena, {
+          libroId,
+          usuarioId: autor.id,
+          tipo:
+            autor.rol === Rol.LIBRERO ? TipoResena.LIBRERO : TipoResena.LECTOR,
+          calificacion: dto.calificacion,
+          titulo: dto.titulo ?? null,
+          comentario: dto.comentario,
+          verificada,
+        }),
+      );
+      await this.recalcular(libroId, tx);
+      return resena.id;
+    });
+    return this.obtener(id);
   }
 
   async actualizar(
@@ -109,15 +114,19 @@ export class ResenasService {
     if (dto.calificacion !== undefined) resena.calificacion = dto.calificacion;
     if (dto.titulo !== undefined) resena.titulo = dto.titulo;
     if (dto.comentario !== undefined) resena.comentario = dto.comentario;
-    await this.repo.save(resena);
-    await this.recalcular(resena.libroId);
+    await this.dataSource.transaction(async (tx) => {
+      await tx.save(resena);
+      await this.recalcular(resena.libroId, tx);
+    });
     return this.obtener(id);
   }
 
   async eliminar(id: string, usuario: UsuarioAutenticado): Promise<void> {
     const resena = await this.obtenerPropia(id, usuario);
-    await this.repo.delete({ id });
-    await this.recalcular(resena.libroId);
+    await this.dataSource.transaction(async (tx) => {
+      await tx.delete(Resena, { id });
+      await this.recalcular(resena.libroId, tx);
+    });
   }
 
   async obtener(id: string): Promise<Resena> {
@@ -176,8 +185,11 @@ export class ResenasService {
   }
 
   /** Mantiene libros.calificacion y libros.opiniones al día. */
-  private async recalcular(libroId: string): Promise<void> {
-    await this.dataSource.query(
+  private async recalcular(
+    libroId: string,
+    tx: EntityManager = this.dataSource.manager,
+  ): Promise<void> {
+    await tx.query(
       `UPDATE libros SET
          calificacion = COALESCE((SELECT ROUND(AVG(calificacion), 1) FROM resenas WHERE libro_id = $1), 0),
          opiniones    = (SELECT COUNT(*) FROM resenas WHERE libro_id = $1)

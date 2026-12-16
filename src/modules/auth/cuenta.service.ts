@@ -2,7 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'node:crypto';
-import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  IsNull,
+  MoreThan,
+  Repository,
+} from 'typeorm';
 import {
   EmailYaVerificadoException,
   TokenCuentaInvalidoException,
@@ -56,20 +62,28 @@ export class CuentaService {
     return this.exponer(token);
   }
 
+  /**
+   * Marca el correo como verificado y traspasa a la cuenta los pedidos hechos
+   * como invitado con ese correo. Todo en una transacción, incluido el uso del
+   * token: si algo falla, el enlace sigue sirviendo para reintentar.
+   */
   async verificarEmail(token: string): Promise<Usuario> {
-    const registro = await this.consumir(
-      token,
-      TipoTokenUsuario.VERIFICACION_EMAIL,
-    );
-    const usuario = await this.usuarios.obtener(registro.usuarioId);
-    await this.usuarios.marcarEmailVerificado(usuario.id);
-    // Las compras hechas como invitado con este email pasan a su historial.
-    await this.dataSource.query(
-      `UPDATE pedidos SET usuario_id = $1
-        WHERE usuario_id IS NULL AND LOWER(invitado_email) = LOWER($2)`,
-      [usuario.id, usuario.email],
-    );
-    return this.usuarios.obtener(usuario.id);
+    const usuarioId = await this.dataSource.transaction(async (tx) => {
+      const registro = await this.consumir(
+        token,
+        TipoTokenUsuario.VERIFICACION_EMAIL,
+        tx,
+      );
+      const usuario = await this.usuarios.obtener(registro.usuarioId);
+      await this.usuarios.marcarEmailVerificado(usuario.id, tx);
+      await tx.query(
+        `UPDATE pedidos SET usuario_id = $1
+          WHERE usuario_id IS NULL AND LOWER(invitado_email) = LOWER($2)`,
+        [usuario.id, usuario.email],
+      );
+      return usuario.id;
+    });
+    return this.usuarios.obtener(usuarioId);
   }
 
   /**
@@ -99,14 +113,18 @@ export class CuentaService {
     return { ...respuesta, tokenDesarrollo: this.exponer(token) };
   }
 
+  /** Cambia la contraseña y cierra las demás sesiones, todo o nada. */
   async restablecerPassword(token: string, password: string): Promise<void> {
-    const registro = await this.consumir(
-      token,
-      TipoTokenUsuario.RECUPERACION_PASSWORD,
-    );
-    await this.usuarios.cambiarPassword(registro.usuarioId, password);
-    // Quien recibe el correo demuestra ser dueño del email.
-    await this.usuarios.marcarEmailVerificado(registro.usuarioId);
+    await this.dataSource.transaction(async (tx) => {
+      const registro = await this.consumir(
+        token,
+        TipoTokenUsuario.RECUPERACION_PASSWORD,
+        tx,
+      );
+      await this.usuarios.cambiarPassword(registro.usuarioId, password, tx);
+      // Quien recibe el correo demuestra ser dueño del email.
+      await this.usuarios.marcarEmailVerificado(registro.usuarioId, tx);
+    });
   }
 
   private async emitir(
@@ -131,8 +149,9 @@ export class CuentaService {
   private async consumir(
     token: string,
     tipo: TipoTokenUsuario,
+    tx: EntityManager = this.tokens.manager,
   ): Promise<TokenUsuario> {
-    const registro = await this.tokens.findOneBy({
+    const registro = await tx.findOneBy(TokenUsuario, {
       tokenHash: sha256(token),
       tipo,
       usadoEn: IsNull(),
@@ -140,7 +159,8 @@ export class CuentaService {
     });
     if (!registro) throw new TokenCuentaInvalidoException();
     // El WHERE por usado_en evita usar dos veces el mismo token en paralelo.
-    const { affected } = await this.tokens.update(
+    const { affected } = await tx.update(
+      TokenUsuario,
       { id: registro.id, usadoEn: IsNull() },
       { usadoEn: new Date() },
     );

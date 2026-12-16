@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import {
   CredencialesInvalidasException,
   EmailYaRegistradoException,
@@ -42,23 +42,34 @@ export class UsuariosService {
     if (await this.repo.existsBy({ email: dto.email })) {
       throw new EmailYaRegistradoException(dto.email);
     }
-    const usuario = await this.repo.save(
-      this.repo.create({
-        nombre: dto.nombre.trim(),
-        apellido: dto.apellido?.trim() || null,
-        email: dto.email,
-        passwordHash: await bcrypt.hash(dto.password, RONDAS_BCRYPT),
-        rol: Rol.CLIENTE,
-        generosFavoritos: dto.generosFavoritos ?? [],
-        avatarUrl: dto.avatarUrl ?? null,
-        recibirNovedades: dto.recibirNovedades ?? false,
-        emailVerificado: false,
-        proveedorAuth: ProveedorAuth.LOCAL,
-        proveedorId: null,
-      }),
+    const passwordHash = await bcrypt.hash(dto.password, RONDAS_BCRYPT);
+    // La cuenta y su suscripción al newsletter se guardan juntas o ninguna.
+    // El correo de bienvenida sale después de confirmar.
+    const { usuario, suscripcion } = await this.repo.manager.transaction(
+      async (tx) => {
+        const creado = await tx.save(
+          tx.create(Usuario, {
+            nombre: dto.nombre.trim(),
+            apellido: dto.apellido?.trim() || null,
+            email: dto.email,
+            passwordHash,
+            rol: Rol.CLIENTE,
+            generosFavoritos: dto.generosFavoritos ?? [],
+            avatarUrl: dto.avatarUrl ?? null,
+            recibirNovedades: dto.recibirNovedades ?? false,
+            emailVerificado: false,
+            proveedorAuth: ProveedorAuth.LOCAL,
+            proveedorId: null,
+          }),
+        );
+        const alta = creado.recibirNovedades
+          ? await this.newsletter.registrar(tx, creado.email, creado.id)
+          : undefined;
+        return { usuario: creado, suscripcion: alta };
+      },
     );
-    if (usuario.recibirNovedades)
-      await this.newsletter.suscribir(usuario.email, usuario.id);
+    if (suscripcion?.nueva)
+      await this.newsletter.avisar(suscripcion.suscripcion);
     return usuario;
   }
 
@@ -116,20 +127,28 @@ export class UsuariosService {
     return this.repo.findOneBy({ email: email.trim().toLowerCase() });
   }
 
-  async marcarEmailVerificado(id: string): Promise<void> {
-    await this.repo.update({ id }, { emailVerificado: true });
+  async marcarEmailVerificado(
+    id: string,
+    tx: EntityManager = this.repo.manager,
+  ): Promise<void> {
+    await tx.update(Usuario, { id }, { emailVerificado: true });
   }
 
   /**
    * Cambia la contraseña y cierra las sesiones abiertas en otros dispositivos
    * (los refresh tokens anteriores dejan de servir).
    */
-  async cambiarPassword(id: string, password: string): Promise<void> {
-    await this.repo.update(
+  async cambiarPassword(
+    id: string,
+    password: string,
+    tx: EntityManager = this.repo.manager,
+  ): Promise<void> {
+    await tx.update(
+      Usuario,
       { id },
       { passwordHash: await bcrypt.hash(password, RONDAS_BCRYPT) },
     );
-    await this.incrementarVersionSesion(id);
+    await this.incrementarVersionSesion(id, tx);
   }
 
   /** Cambio de contraseña desde la cuenta: exige la contraseña actual. */
@@ -179,8 +198,11 @@ export class UsuariosService {
     return this.repo.save(usuario);
   }
 
-  async incrementarVersionSesion(id: string): Promise<void> {
-    await this.repo.increment({ id }, 'versionSesion', 1);
+  async incrementarVersionSesion(
+    id: string,
+    tx: EntityManager = this.repo.manager,
+  ): Promise<void> {
+    await tx.increment(Usuario, { id }, 'versionSesion', 1);
   }
 
   async eliminar(id: string): Promise<void> {
