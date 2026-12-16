@@ -25,7 +25,8 @@
     "migration:revert": "npm run build && npm run typeorm -- migration:revert",
     "migration:generate": "npm run build && npm run typeorm -- migration:generate",
     "migration:create": "typeorm migration:create",
-    "db:reset": "npm run build && npm run typeorm -- schema:drop && npm run typeorm -- migration:run",
+    "db:seed": "node dist/database/semillas/ejecutar.js",
+    "db:reset": "npm run build && npm run typeorm -- schema:drop && npm run typeorm -- migration:run && npm run db:seed",
     "db:reset-stock": "node scripts/reset-stock.js",
     "db:local": "npm --prefix scripts/local-db install --no-audit --no-fund && node scripts/local-db/start.js"
   },

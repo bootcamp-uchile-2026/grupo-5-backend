@@ -1,6 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
+ * Datos de prueba (no es una migración: se carga con npm run db:seed).
  * Hito 2: 3 cuentas de prueba (una por rol) y 24 libros.
  * Contenido original: db/02-seed.sql. Es idempotente, así que también se
  * puede aplicar sobre una base creada con los scripts SQL de hitos anteriores.

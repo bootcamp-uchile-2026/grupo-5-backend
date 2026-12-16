@@ -19,12 +19,6 @@ export class EsquemaHito31792022400000 implements MigrationInterface {
 -- Es idempotente: se puede volver a ejecutar sobre una base del Hito 2 con datos
 -- (npm run db:setup) sin perder información.
 
--- Registro de migraciones de datos que deben correr una sola vez.
-CREATE TABLE IF NOT EXISTS migraciones_aplicadas (
-  version     VARCHAR(60) PRIMARY KEY,
-  aplicada_en TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
 -- ---------------------------------------------------------------- usuarios
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS apellido          VARCHAR(80);
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS recibir_novedades BOOLEAN     NOT NULL DEFAULT FALSE;
@@ -43,18 +37,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_usuarios_proveedor
   ON usuarios (proveedor_auth, proveedor_id) WHERE proveedor_id IS NOT NULL;
 
 -- Hasta el Hito 2 nombre y apellido se guardaban juntos en "nombre". Se separan
--- una sola vez: la primera palabra queda como nombre y el resto como apellido.
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM migraciones_aplicadas WHERE version = '03-separar-apellido') THEN
-    UPDATE usuarios
-       SET apellido = btrim(substring(btrim(nombre) FROM position(' ' IN btrim(nombre)) + 1)),
-           nombre   = split_part(btrim(nombre), ' ', 1)
-     WHERE apellido IS NULL AND position(' ' IN btrim(nombre)) > 0;
-    -- Las cuentas que ya existían se consideran verificadas.
-    UPDATE usuarios SET email_verificado = TRUE;
-    INSERT INTO migraciones_aplicadas (version) VALUES ('03-separar-apellido');
-  END IF;
-END $$;
+-- (la primera palabra queda como nombre y el resto como apellido). TypeORM
+-- ejecuta cada migración una sola vez, así que no hace falta otro registro.
+UPDATE usuarios
+   SET apellido = btrim(substring(btrim(nombre) FROM position(' ' IN btrim(nombre)) + 1)),
+       nombre   = split_part(btrim(nombre), ' ', 1)
+ WHERE apellido IS NULL AND position(' ' IN btrim(nombre)) > 0;
+-- Las cuentas que ya existían se consideran verificadas.
+UPDATE usuarios SET email_verificado = TRUE;
 
 -- Tokens de un solo uso (verificación de correo y recuperación de contraseña).
 -- Se guarda el SHA-256 del token, nunca el token en claro.
@@ -314,7 +304,7 @@ CREATE INDEX IF NOT EXISTS idx_pedidos_invitado ON pedidos (LOWER(invitado_email
       ALTER TABLE pedidos ADD CONSTRAINT pedidos_total_check CHECK (total = subtotal + costo_envio) NOT VALID;
       DROP TABLE IF EXISTS suscripciones_newsletter, cupones, club_comentarios, club_hilos, club_participantes,
         clubes_lectura, lista_deseos_libros, listas_deseos, colecciones, recomendaciones_librero,
-        librero_seguidores, libreros, resenas, categorias, tokens_usuario, migraciones_aplicadas CASCADE;
+        librero_seguidores, libreros, resenas, categorias, tokens_usuario CASCADE;
       ALTER TABLE libros DROP CONSTRAINT IF EXISTS libros_precio_anterior_check;
       ALTER TABLE libros DROP CONSTRAINT IF EXISTS libros_paginas_check;
       ALTER TABLE libros
@@ -325,8 +315,9 @@ CREATE INDEX IF NOT EXISTS idx_pedidos_invitado ON pedidos (LOWER(invitado_email
         DROP COLUMN IF EXISTS galeria, DROP COLUMN IF EXISTS calificacion,
         DROP COLUMN IF EXISTS opiniones, DROP COLUMN IF EXISTS ventas;
       ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_proveedor_auth_check;
-      DELETE FROM usuarios WHERE password_hash IS NULL;
-      ALTER TABLE usuarios ALTER COLUMN password_hash SET NOT NULL;
+      -- password_hash queda aceptando NULL: volverla NOT NULL obligaría a borrar
+      -- las cuentas creadas con Google o Facebook. Es preferible un down
+      -- incompleto a uno que elimina cuentas de usuarios.
       ALTER TABLE usuarios
         DROP COLUMN IF EXISTS apellido, DROP COLUMN IF EXISTS recibir_novedades,
         DROP COLUMN IF EXISTS email_verificado, DROP COLUMN IF EXISTS proveedor_auth,

@@ -1,6 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
+ * Datos de prueba (no es una migración: se carga con npm run db:seed).
  * Hito 3: categorías del menú, 51 libros más, 10 cuentas, 5 libreros, reseñas, cupones y un club de lectura.
  * Contenido original: db/04-hito3-seed.sql. Es idempotente, así que también se
  * puede aplicar sobre una base creada con los scripts SQL de hitos anteriores.

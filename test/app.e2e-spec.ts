@@ -4,6 +4,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DataSource } from 'typeorm';
 import { configurarApp } from '../src/app.setup';
+import { cargarDatosPrueba } from '../src/database/semillas';
 
 /**
  * Recorre el flujo de compra completo contra una base PostgreSQL real con los
@@ -56,7 +57,9 @@ describe('LeeConNos API (e2e)', () => {
       bodyParser: false,
     });
     configurarApp(app);
+    // Al iniciar se aplican las migraciones; los datos de prueba se cargan aparte.
     await app.init();
+    await cargarDatosPrueba(app.get(DataSource));
     http = request(app.getHttpServer());
   });
 
@@ -949,21 +952,41 @@ describe('LeeConNos API (e2e)', () => {
   describe('Cierre Hito 3: migraciones', () => {
     const DUNE = '00000000-0000-4000-8000-000000000002';
 
-    it('la base se prepara solo con migraciones de TypeORM', async () => {
+    it('la estructura se prepara solo con migraciones de TypeORM', async () => {
       const filas: { name: string }[] = await app
         .get(DataSource)
         .query('SELECT name FROM migraciones_typeorm ORDER BY id');
-      expect(filas.map((f) => f.name)).toEqual([
-        'EsquemaInicial1788220800000',
-        'DatosPruebaIniciales1788220800001',
-        'EsquemaHito31792022400000',
-        'DatosPruebaHito31792022400001',
-        'CierreHito31794355200000',
-        'DatosPruebaCierreHito31794355200001',
-        'UsuariosActivos1796947200000',
-        'ImagenesRutaRelativa1796947200001',
-      ]);
+      expect(filas.map((f) => f.name)).toEqual(
+        expect.arrayContaining([
+          'EsquemaInicial1788220800000',
+          'EsquemaHito31792022400000',
+          'CierreHito31794355200000',
+          'UsuariosActivos1796947200000',
+          'ImagenesRutaRelativa1796947200001',
+          'CategoriasMenu1796947200002',
+          'QuitarMigracionesAplicadas1796947200003',
+        ]),
+      );
+      // No quedan migraciones pendientes y ya no existe el registro paralelo.
       expect(await app.get(DataSource).showMigrations()).toBe(false);
+      const [{ existe }]: { existe: boolean }[] = await app
+        .get(DataSource)
+        .query(
+          "SELECT to_regclass('migraciones_aplicadas') IS NOT NULL AS existe",
+        );
+      expect(existe).toBe(false);
+    });
+
+    it('los datos de prueba se cargan aparte y son idempotentes', async () => {
+      const contar = async () =>
+        (
+          await app
+            .get(DataSource)
+            .query('SELECT count(*)::int AS n FROM libros')
+        )[0].n as number;
+      const antes = await contar();
+      await cargarDatosPrueba(app.get(DataSource));
+      expect(await contar()).toBe(antes);
     });
 
     it('los datos de prueba traen subgénero, galería y video', async () => {
