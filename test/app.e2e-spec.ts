@@ -961,6 +961,7 @@ describe('LeeConNos API (e2e)', () => {
         'CierreHito31794355200000',
         'DatosPruebaCierreHito31794355200001',
         'UsuariosActivos1796947200000',
+        'ImagenesRutaRelativa1796947200001',
       ]);
       expect(await app.get(DataSource).showMigrations()).toBe(false);
     });
@@ -1090,10 +1091,10 @@ describe('LeeConNos API (e2e)', () => {
         uso: 'PORTADA',
         libroId: FUNDACION,
       });
-      expect(res.body.url).toMatch(/\/uploads\/[0-9a-f-]{36}\.png$/);
+      // La URL se guarda relativa: no depende del dominio del servidor.
+      expect(res.body.url).toMatch(/^\/uploads\/[0-9a-f-]{36}\.png$/);
 
-      const ruta = new URL(res.body.url as string).pathname;
-      const archivo = await http.get(ruta).expect(200);
+      const archivo = await http.get(res.body.url as string).expect(200);
       expect(archivo.headers['content-type']).toBe('image/png');
       expect((await http.get(`/libros/${FUNDACION}`)).body.portadaUrl).toBe(
         res.body.url,
@@ -1104,7 +1105,7 @@ describe('LeeConNos API (e2e)', () => {
         .delete(`/imagenes/${res.body.id}`)
         .set({ Authorization: `Bearer ${librero}` })
         .expect(204);
-      await http.get(ruta).expect(404);
+      await http.get(res.body.url as string).expect(404);
       expect(
         (await http.get(`/libros/${FUNDACION}`)).body.portadaUrl,
       ).toBeNull();
@@ -1113,6 +1114,32 @@ describe('LeeConNos API (e2e)', () => {
         .set({ Authorization: `Bearer ${librero}` })
         .send({ portadaUrl: portadaOriginal })
         .expect(200);
+    });
+
+    it('al cambiar la portada se elimina la anterior (registro y archivo)', async () => {
+      const subir = () =>
+        http
+          .post(`/libros/${HOBBIT_SIN_STOCK}/portada`)
+          .set({ Authorization: `Bearer ${librero}` })
+          .attach('imagen', PNG, {
+            filename: 'portada.png',
+            contentType: 'image/png',
+          })
+          .expect(201);
+      const primera = await subir();
+      const segunda = await subir();
+
+      await http.get(primera.body.url as string).expect(404);
+      await http.get(segunda.body.url as string).expect(200);
+      const portadas = (
+        await http.get(`/libros/${HOBBIT_SIN_STOCK}/imagenes`).expect(200)
+      ).body.filter((i: { uso: string }) => i.uso === 'PORTADA');
+      expect(portadas.map((i: { id: string }) => i.id)).toEqual([
+        segunda.body.id,
+      ]);
+      expect(
+        (await http.get(`/libros/${HOBBIT_SIN_STOCK}`)).body.portadaUrl,
+      ).toBe(segunda.body.url);
     });
 
     it('agrega imágenes a la galería', async () => {
