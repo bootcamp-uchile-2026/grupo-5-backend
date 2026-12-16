@@ -965,6 +965,7 @@ describe('LeeConNos API (e2e)', () => {
           'ImagenesRutaRelativa1796947200001',
           'CategoriasMenu1796947200002',
           'QuitarMigracionesAplicadas1796947200003',
+          'ColeccionesFechaPorDefecto1796947200004',
         ]),
       );
       // No quedan migraciones pendientes y ya no existe el registro paralelo.
@@ -975,6 +976,15 @@ describe('LeeConNos API (e2e)', () => {
           "SELECT to_regclass('migraciones_aplicadas') IS NOT NULL AS existe",
         );
       expect(existe).toBe(false);
+    });
+
+    it('las entidades describen el mismo modelo que las migraciones', async () => {
+      // Es lo que hace migration:generate: si una entidad no coincide con la
+      // base (largo, nulabilidad, default, índice, llave), aparece aquí.
+      const fuente = app.get(DataSource);
+      expect(fuente.entityMetadatas).toHaveLength(24);
+      const { upQueries } = await fuente.driver.createSchemaBuilder().log();
+      expect(upQueries.map((q) => q.query)).toEqual([]);
     });
 
     it('los datos de prueba se cargan aparte y son idempotentes', async () => {
