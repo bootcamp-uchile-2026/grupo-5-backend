@@ -82,7 +82,11 @@ export class DireccionesController {
 
   @Post(':id/predeterminada')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Usar esta dirección por defecto en el checkout' })
+  @ApiOperation({
+    summary:
+      'Usar esta dirección por defecto (usar PATCH /direcciones/:id con { "predeterminada": true })',
+    deprecated: true,
+  })
   @ApiOkResponse({ type: DireccionGuardadaDto })
   @ApiErrores(400, 401, [404, 'DIRECCION_NO_ENCONTRADA'])
   async predeterminada(

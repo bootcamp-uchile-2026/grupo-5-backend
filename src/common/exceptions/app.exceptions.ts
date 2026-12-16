@@ -75,6 +75,36 @@ export class PermisoDenegadoException extends AppException {
   }
 }
 
+export class FechasClubInvalidasException extends AppException {
+  constructor() {
+    super(
+      'FECHAS_CLUB_INVALIDAS',
+      'La fecha de fin del club debe ser posterior a la fecha de inicio',
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+}
+
+export class BaseDeDatosNoDisponibleException extends AppException {
+  constructor() {
+    super(
+      'BASE_DE_DATOS_NO_DISPONIBLE',
+      'La base de datos no responde',
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+  }
+}
+
+export class UsuarioDeshabilitadoException extends AppException {
+  constructor() {
+    super(
+      'USUARIO_DESHABILITADO',
+      'La cuenta está deshabilitada. Contacta a la librería para reactivarla',
+      HttpStatus.FORBIDDEN,
+    );
+  }
+}
+
 export class OrigenNoPermitidoException extends AppException {
   constructor(origen: string) {
     super(

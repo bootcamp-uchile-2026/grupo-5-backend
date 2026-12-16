@@ -2,14 +2,23 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  OneToMany,
-  ManyToOne,
+  Index,
   JoinColumn,
+  ManyToOne,
+  OneToMany,
   PrimaryColumn,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { Libro } from '../../libros/entities/libro.entity';
+import { Usuario } from '../../usuarios/entities/usuario.entity';
 
 @Entity('listas_deseos')
+@Index('idx_listas_usuario', ['usuarioId'])
+// Una sola lista "Favoritos" por usuario.
+@Index('uq_listas_favoritos', ['usuarioId'], {
+  unique: true,
+  where: 'es_favoritos',
+})
 export class ListaDeseos {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -17,7 +26,14 @@ export class ListaDeseos {
   @Column({ name: 'usuario_id', type: 'uuid' })
   usuarioId: string;
 
-  @Column()
+  @ManyToOne(() => Usuario, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'usuario_id',
+    foreignKeyConstraintName: 'listas_deseos_usuario_id_fkey',
+  })
+  usuario?: Usuario;
+
+  @Column({ type: 'varchar', length: 80 })
   nombre: string;
 
   @Column({ name: 'es_para_regalo', default: false })
@@ -43,8 +59,18 @@ export class ListaDeseosLibro {
   libroId: string;
 
   @ManyToOne(() => ListaDeseos, (l) => l.libros, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'lista_id' })
+  @JoinColumn({
+    name: 'lista_id',
+    foreignKeyConstraintName: 'lista_deseos_libros_lista_id_fkey',
+  })
   lista: ListaDeseos;
+
+  @ManyToOne(() => Libro, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'libro_id',
+    foreignKeyConstraintName: 'lista_deseos_libros_libro_id_fkey',
+  })
+  libro?: Libro;
 
   @CreateDateColumn({ name: 'agregado_en', type: 'timestamptz' })
   agregadoEn: Date;

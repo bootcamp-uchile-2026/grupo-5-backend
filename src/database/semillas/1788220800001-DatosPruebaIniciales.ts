@@ -1,6 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
+ * Datos de prueba (no es una migración: se carga con npm run db:seed).
  * Hito 2: 3 cuentas de prueba (una por rol) y 24 libros.
  * Contenido original: db/02-seed.sql. Es idempotente, así que también se
  * puede aplicar sobre una base creada con los scripts SQL de hitos anteriores.
@@ -13,8 +14,8 @@ export class DatosPruebaIniciales1788220800001 implements MigrationInterface {
 -- LeeConNos · Hito 2 · Datos de prueba
 -- Idempotente: si los registros ya existen no los duplica ni los pisa.
 
--- Usuarios de prueba. Los tres usan la contraseña de desarrollo "LeeConNos2026"
--- (hash bcrypt). Cambiarla o eliminarlos antes de usar datos reales.
+-- Usuarios de prueba, con la contraseña de desarrollo del equipo (hash bcrypt).
+-- Cambiarla o eliminarlos antes de usar datos reales.
 INSERT INTO usuarios (id, nombre, email, password_hash, rol, generos_favoritos) VALUES
   ('11111111-1111-4111-8111-111111111111', 'Admin LeeConNos', 'admin@leeconnos.cl',
    '$2b$10$4oSrcbZDf0NamZJRZvtjd.GB4lCrkNVBaJMZ3KWx8tm/D0H1IfISu', 'ADMIN', '{}'),

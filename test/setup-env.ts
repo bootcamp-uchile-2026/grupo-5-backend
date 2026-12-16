@@ -10,3 +10,5 @@ process.env.GOOGLE_CLIENT_ID = '';
 process.env.FACEBOOK_APP_ID = '';
 // Las imágenes de las pruebas no se mezclan con las de desarrollo.
 process.env.UPLOADS_DIR = 'uploads-e2e';
+// Las pruebas inician sesión muchas veces desde la misma IP.
+process.env.THROTTLE_AUTH_LIMITE = '10000';

@@ -17,10 +17,9 @@ export class ImagenResponseDto {
   id: string;
 
   @ApiProperty({
-    example:
-      'http://3.131.220.134:3000/uploads/5f0e9b7c-2d1a-4c7b-9a51-0e8f3a2b1c4d.jpg',
+    example: '/uploads/5f0e9b7c-2d1a-4c7b-9a51-0e8f3a2b1c4d.jpg',
     description:
-      'Dirección pública de la imagen, servida como archivo estático',
+      'Ruta relativa de la imagen, servida como archivo estático. Web y Mobile la combinan con la URL base de la API (https://3-131-220-134.sslip.io/uploads/...)',
   })
   url: string;
 

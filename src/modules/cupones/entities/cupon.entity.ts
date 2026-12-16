@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Check, Column, Entity, PrimaryColumn } from 'typeorm';
 
 export enum TipoCupon {
   PORCENTAJE = 'PORCENTAJE',
@@ -6,12 +6,21 @@ export enum TipoCupon {
 }
 
 @Entity('cupones')
+@Check('cupones_tipo_check', `tipo IN ('PORCENTAJE', 'MONTO_FIJO')`)
+@Check('cupones_valor_check', 'valor > 0')
+@Check('cupones_check', `tipo <> 'PORCENTAJE' OR valor <= 100`)
+@Check('cupones_monto_minimo_check', 'monto_minimo >= 0')
+@Check(
+  'cupones_usos_maximos_check',
+  'usos_maximos IS NULL OR usos_maximos >= 0',
+)
+@Check('cupones_usos_check', 'usos >= 0')
 export class Cupon {
   /** Siempre en mayúsculas. */
-  @PrimaryColumn()
+  @PrimaryColumn({ type: 'varchar', length: 30 })
   codigo: string;
 
-  @Column({ type: 'varchar', nullable: true })
+  @Column({ type: 'varchar', length: 150, nullable: true })
   descripcion: string | null;
 
   @Column({ type: 'varchar', length: 20 })
@@ -35,7 +44,11 @@ export class Cupon {
   @Column({ name: 'un_uso_por_usuario', default: false })
   unUsoPorUsuario: boolean;
 
-  @Column({ name: 'vigente_desde', type: 'timestamptz' })
+  @Column({
+    name: 'vigente_desde',
+    type: 'timestamptz',
+    default: () => 'now()',
+  })
   vigenteDesde: Date;
 
   @Column({ name: 'vigente_hasta', type: 'timestamptz', nullable: true })

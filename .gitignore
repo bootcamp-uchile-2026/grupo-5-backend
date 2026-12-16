@@ -10,3 +10,4 @@ scripts/local-db/package-lock.json
 *.tsbuildinfo
 uploads
 uploads-e2e
+logs

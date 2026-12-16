@@ -4,6 +4,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DataSource } from 'typeorm';
 import { configurarApp } from '../src/app.setup';
+import { cargarDatosPrueba } from '../src/database/semillas';
 
 /**
  * Recorre el flujo de compra completo contra una base PostgreSQL real con los
@@ -51,9 +52,14 @@ describe('LeeConNos API (e2e)', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>();
+    // Igual que main.ts: el lector de JSON lo registra configurarApp.
+    app = moduleRef.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
     configurarApp(app);
+    // Al iniciar se aplican las migraciones; los datos de prueba se cargan aparte.
     await app.init();
+    await cargarDatosPrueba(app.get(DataSource));
     http = request(app.getHttpServer());
   });
 
@@ -435,8 +441,11 @@ describe('LeeConNos API (e2e)', () => {
 
     it('las recomendaciones usan el historial real de compras', async () => {
       const yo = (await http.get('/auth/me').set(auth())).body;
+      // Solo el propio usuario o un ADMIN: revela gustos e historial de compras.
+      await http.get(`/recomendaciones/usuario/${yo.id}`).expect(401);
       const res = await http
         .get(`/recomendaciones/usuario/${yo.id}`)
+        .set(auth())
         .expect(200);
       // Compró "Fundación": se le recomienda el resto de ciencia ficción, no el mismo libro.
       expect(res.body.length).toBeGreaterThan(0);
@@ -450,6 +459,7 @@ describe('LeeConNos API (e2e)', () => {
         (
           await http
             .get(`/recomendaciones/usuario/${yo.id}`)
+            .set(auth())
             .query({ limite: 2 })
         ).body,
       ).toHaveLength(2);
@@ -683,6 +693,17 @@ describe('LeeConNos API (e2e)', () => {
     });
 
     it('renueva la sesión con el refreshToken, que no sirve como token de acceso', async () => {
+      // Restablecer la contraseña cerró las sesiones abiertas antes.
+      await http
+        .post('/auth/refresh')
+        .send({ refreshToken: refreshNuevo })
+        .expect(401);
+      refreshNuevo = (
+        await http
+          .post('/auth/login')
+          .send({ email: emailNuevo, password: 'otra-clave-123' })
+          .expect(200)
+      ).body.refreshToken;
       const res = await http
         .post('/auth/refresh')
         .send({ refreshToken: refreshNuevo })
@@ -931,19 +952,51 @@ describe('LeeConNos API (e2e)', () => {
   describe('Cierre Hito 3: migraciones', () => {
     const DUNE = '00000000-0000-4000-8000-000000000002';
 
-    it('la base se prepara solo con migraciones de TypeORM', async () => {
+    it('la estructura se prepara solo con migraciones de TypeORM', async () => {
       const filas: { name: string }[] = await app
         .get(DataSource)
         .query('SELECT name FROM migraciones_typeorm ORDER BY id');
-      expect(filas.map((f) => f.name)).toEqual([
-        'EsquemaInicial1788220800000',
-        'DatosPruebaIniciales1788220800001',
-        'EsquemaHito31792022400000',
-        'DatosPruebaHito31792022400001',
-        'CierreHito31794355200000',
-        'DatosPruebaCierreHito31794355200001',
-      ]);
+      expect(filas.map((f) => f.name)).toEqual(
+        expect.arrayContaining([
+          'EsquemaInicial1788220800000',
+          'EsquemaHito31792022400000',
+          'CierreHito31794355200000',
+          'UsuariosActivos1796947200000',
+          'ImagenesRutaRelativa1796947200001',
+          'CategoriasMenu1796947200002',
+          'QuitarMigracionesAplicadas1796947200003',
+          'ColeccionesFechaPorDefecto1796947200004',
+        ]),
+      );
+      // No quedan migraciones pendientes y ya no existe el registro paralelo.
       expect(await app.get(DataSource).showMigrations()).toBe(false);
+      const [{ existe }]: { existe: boolean }[] = await app
+        .get(DataSource)
+        .query(
+          "SELECT to_regclass('migraciones_aplicadas') IS NOT NULL AS existe",
+        );
+      expect(existe).toBe(false);
+    });
+
+    it('las entidades describen el mismo modelo que las migraciones', async () => {
+      // Es lo que hace migration:generate: si una entidad no coincide con la
+      // base (largo, nulabilidad, default, índice, llave), aparece aquí.
+      const fuente = app.get(DataSource);
+      expect(fuente.entityMetadatas).toHaveLength(24);
+      const { upQueries } = await fuente.driver.createSchemaBuilder().log();
+      expect(upQueries.map((q) => q.query)).toEqual([]);
+    });
+
+    it('los datos de prueba se cargan aparte y son idempotentes', async () => {
+      const contar = async () =>
+        (
+          await app
+            .get(DataSource)
+            .query('SELECT count(*)::int AS n FROM libros')
+        )[0].n as number;
+      const antes = await contar();
+      await cargarDatosPrueba(app.get(DataSource));
+      expect(await contar()).toBe(antes);
     });
 
     it('los datos de prueba traen subgénero, galería y video', async () => {
@@ -1012,9 +1065,15 @@ describe('LeeConNos API (e2e)', () => {
         .expect(200);
       await agente.delete('/carrito').set('Origin', ORIGEN_WEB).expect(204);
 
-      // Renovar sin body: el refreshToken viaja en la cookie.
+      // Renovar sin body: el refreshToken viaja en la cookie, y los tokens
+      // nuevos solo vuelven en cookies (el JavaScript de la página no los lee).
       const renovado = await agente.post('/auth/refresh').expect(200);
-      const refreshAnterior = renovado.body.refreshToken as string;
+      expect(renovado.body.accessToken).toBeUndefined();
+      expect(renovado.body.refreshToken).toBeUndefined();
+      const refreshAnterior = (cookieDe(renovado, 'lcn_refresh') ?? '')
+        .split(';')[0]
+        .slice('lcn_refresh='.length);
+      expect(refreshAnterior).not.toBe('');
 
       const salida = await agente.post('/auth/logout').expect(204);
       expect(cookieDe(salida, 'lcn_access')).toMatch(
@@ -1065,10 +1124,10 @@ describe('LeeConNos API (e2e)', () => {
         uso: 'PORTADA',
         libroId: FUNDACION,
       });
-      expect(res.body.url).toMatch(/\/uploads\/[0-9a-f-]{36}\.png$/);
+      // La URL se guarda relativa: no depende del dominio del servidor.
+      expect(res.body.url).toMatch(/^\/uploads\/[0-9a-f-]{36}\.png$/);
 
-      const ruta = new URL(res.body.url).pathname;
-      const archivo = await http.get(ruta).expect(200);
+      const archivo = await http.get(res.body.url as string).expect(200);
       expect(archivo.headers['content-type']).toBe('image/png');
       expect((await http.get(`/libros/${FUNDACION}`)).body.portadaUrl).toBe(
         res.body.url,
@@ -1079,7 +1138,7 @@ describe('LeeConNos API (e2e)', () => {
         .delete(`/imagenes/${res.body.id}`)
         .set({ Authorization: `Bearer ${librero}` })
         .expect(204);
-      await http.get(ruta).expect(404);
+      await http.get(res.body.url as string).expect(404);
       expect(
         (await http.get(`/libros/${FUNDACION}`)).body.portadaUrl,
       ).toBeNull();
@@ -1088,6 +1147,32 @@ describe('LeeConNos API (e2e)', () => {
         .set({ Authorization: `Bearer ${librero}` })
         .send({ portadaUrl: portadaOriginal })
         .expect(200);
+    });
+
+    it('al cambiar la portada se elimina la anterior (registro y archivo)', async () => {
+      const subir = () =>
+        http
+          .post(`/libros/${HOBBIT_SIN_STOCK}/portada`)
+          .set({ Authorization: `Bearer ${librero}` })
+          .attach('imagen', PNG, {
+            filename: 'portada.png',
+            contentType: 'image/png',
+          })
+          .expect(201);
+      const primera = await subir();
+      const segunda = await subir();
+
+      await http.get(primera.body.url as string).expect(404);
+      await http.get(segunda.body.url as string).expect(200);
+      const portadas = (
+        await http.get(`/libros/${HOBBIT_SIN_STOCK}/imagenes`).expect(200)
+      ).body.filter((i: { uso: string }) => i.uso === 'PORTADA');
+      expect(portadas.map((i: { id: string }) => i.id)).toEqual([
+        segunda.body.id,
+      ]);
+      expect(
+        (await http.get(`/libros/${HOBBIT_SIN_STOCK}`)).body.portadaUrl,
+      ).toBe(segunda.body.url);
     });
 
     it('agrega imágenes a la galería', async () => {
@@ -1479,6 +1564,231 @@ describe('LeeConNos API (e2e)', () => {
       expect((await http.get(`/libros/${HOBBIT_SIN_STOCK}`)).body.stock).toBe(
         0,
       );
+    });
+  });
+
+  describe('Entrega final: seguridad y gestión de usuarios', () => {
+    it('responde con headers de seguridad y sin X-Powered-By', async () => {
+      const res = await http.get('/health').expect(200);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['strict-transport-security']).toBeDefined();
+      expect(res.headers['x-powered-by']).toBeUndefined();
+    });
+
+    it('reemplaza un x-request-id con caracteres no permitidos', async () => {
+      const valido = await http
+        .get('/health')
+        .set('x-request-id', 'mi-id-123')
+        .expect(200);
+      expect(valido.headers['x-request-id']).toBe('mi-id-123');
+
+      const invalido = await http
+        .get('/health')
+        .set('x-request-id', 'id falso [admin] ok')
+        .expect(200);
+      expect(invalido.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('un ADMIN deshabilita y vuelve a habilitar una cuenta', async () => {
+      const correo = `deshabilitar-${Date.now()}@leeconnos.cl`;
+      const registro = await http
+        .post('/auth/registro')
+        .send({ nombre: 'Temporal', email: correo, password: 'ClaveSegura123' })
+        .expect(201);
+      const id = registro.body.usuario.id as string;
+      const refresh = registro.body.refreshToken as string;
+      expect(registro.body.usuario.activo).toBe(true);
+
+      const admin = await login('admin@leeconnos.cl');
+      const cliente = await login('cliente@leeconnos.cl');
+
+      // Solo ADMIN, y no sobre su propia cuenta.
+      await http
+        .patch(`/usuarios/${id}/estado`)
+        .set('Authorization', `Bearer ${cliente}`)
+        .send({ activo: false })
+        .expect(403);
+      const yo = await http
+        .get('/auth/me')
+        .set('Authorization', `Bearer ${admin}`)
+        .expect(200);
+      await http
+        .patch(`/usuarios/${yo.body.id as string}/estado`)
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ activo: false })
+        .expect(403);
+
+      const deshabilitado = await http
+        .patch(`/usuarios/${id}/estado`)
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ activo: false })
+        .expect(200);
+      expect(deshabilitado.body.activo).toBe(false);
+
+      // No puede iniciar sesión, y sus sesiones abiertas ya no se renuevan.
+      const intento = await http
+        .post('/auth/login')
+        .send({ email: correo, password: 'ClaveSegura123' })
+        .expect(403);
+      expect(intento.body.error).toBe('USUARIO_DESHABILITADO');
+      await http
+        .post('/auth/refresh')
+        .send({ refreshToken: refresh })
+        .expect(401);
+
+      // El ADMIN lo ve en el listado.
+      const lista = await http
+        .get('/usuarios')
+        .set('Authorization', `Bearer ${admin}`)
+        .expect(200);
+      expect(
+        (lista.body as Array<{ id: string; activo: boolean }>).find(
+          (u) => u.id === id,
+        )?.activo,
+      ).toBe(false);
+
+      await http
+        .patch(`/usuarios/${id}/estado`)
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ activo: true })
+        .expect(200);
+      await http
+        .post('/auth/login')
+        .send({ email: correo, password: 'ClaveSegura123' })
+        .expect(200);
+    });
+  });
+
+  describe('Entrega final: observaciones del informe de análisis de código', () => {
+    it('crear un club con fecha de fin anterior al inicio responde 400, no 500', async () => {
+      const res = await http
+        .post('/club-lectura')
+        .set(auth())
+        .send({
+          libroId: FUNDACION,
+          titulo: 'Club con fechas al revés',
+          fechaInicio: '2026-12-10',
+          fechaFin: '2026-12-01',
+        })
+        .expect(400);
+      expect(res.body.error).toBe('FECHAS_CLUB_INVALIDAS');
+    });
+
+    it('un ADMIN no puede actualizar el progreso de quien no participa (403, no 500)', async () => {
+      const admin = await login('admin@leeconnos.cl');
+      const club = await http
+        .post('/club-lectura')
+        .set(auth())
+        .send({
+          libroId: FUNDACION,
+          titulo: 'Club de prueba del progreso',
+          fechaInicio: '2026-12-01',
+        })
+        .expect(201);
+      const yo = (await http.get('/auth/me').set(auth())).body;
+      const otro = (
+        await http
+          .get('/auth/me')
+          .set('Authorization', `Bearer ${await login('librero@leeconnos.cl')}`)
+      ).body;
+      // El creador participa: el ADMIN puede actualizar su progreso.
+      await http
+        .put(
+          `/club-lectura/${club.body.id as string}/progreso/${yo.id as string}`,
+        )
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ paginaActual: 10, porcentaje: 5 })
+        .expect(200);
+      const res = await http
+        .put(
+          `/club-lectura/${club.body.id as string}/progreso/${otro.id as string}`,
+        )
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ paginaActual: 10, porcentaje: 5 })
+        .expect(403);
+      expect(res.body.error).toBe('NO_ES_PARTICIPANTE');
+    });
+
+    it('un JSON mal formado responde 400 JSON_INVALIDO con su x-request-id', async () => {
+      const res = await http
+        .post('/auth/login')
+        .set('Content-Type', 'application/json')
+        .set('x-request-id', 'json-roto-1')
+        .send('{"email": ')
+        .expect(400);
+      expect(res.body.error).toBe('JSON_INVALIDO');
+      expect(res.body.message).toBe('El body no es un JSON válido');
+      expect(res.headers['x-request-id']).toBe('json-roto-1');
+      expect(res.body.requestId).toBe('json-roto-1');
+    });
+
+    it('el detalle de las validaciones viene en español', async () => {
+      const res = await http
+        .post('/auth/registro')
+        .send({ nombre: 'A', email: 'no-es-correo', password: '123', extra: 1 })
+        .expect(400);
+      expect(res.body.detalles).toEqual(
+        expect.arrayContaining([
+          'email debe ser un correo electrónico válido',
+          'password debe tener al menos 8 caracteres',
+          'el campo extra no está permitido',
+        ]),
+      );
+    });
+
+    it('cambiar la contraseña exige la actual y cierra las otras sesiones', async () => {
+      const correo = `clave-${Date.now()}@leeconnos.cl`;
+      const registro = await http
+        .post('/auth/registro')
+        .send({ nombre: 'Clave', email: correo, password: 'ClaveSegura123' })
+        .expect(201);
+      const acceso = `Bearer ${registro.body.accessToken as string}`;
+
+      // PATCH /usuarios/:id ya no acepta la contraseña.
+      await http
+        .patch(`/usuarios/${registro.body.usuario.id as string}`)
+        .set('Authorization', acceso)
+        .send({ password: 'OtraClave123' })
+        .expect(400);
+
+      const mala = await http
+        .put('/usuarios/me/password')
+        .set('Authorization', acceso)
+        .send({
+          passwordActual: 'NoEsLaClave1',
+          passwordNueva: 'NuevaClave123',
+        })
+        .expect(401);
+      expect(mala.body.error).toBe('CREDENCIALES_INVALIDAS');
+
+      await http
+        .put('/usuarios/me/password')
+        .set('Authorization', acceso)
+        .send({
+          passwordActual: 'ClaveSegura123',
+          passwordNueva: 'NuevaClave123',
+        })
+        .expect(204);
+      await http
+        .post('/auth/refresh')
+        .send({ refreshToken: registro.body.refreshToken as string })
+        .expect(401);
+      await http
+        .post('/auth/login')
+        .send({ email: correo, password: 'NuevaClave123' })
+        .expect(200);
+    });
+
+    it('con x-sesion: cookie el login no devuelve los tokens en el body', async () => {
+      const res = await http
+        .post('/auth/login')
+        .set('x-sesion', 'cookie')
+        .send({ email: 'cliente@leeconnos.cl', password: 'LeeConNos2026' })
+        .expect(200);
+      expect(res.body.accessToken).toBeUndefined();
+      expect(res.body.refreshToken).toBeUndefined();
+      expect(res.body.usuario.email).toBe('cliente@leeconnos.cl');
+      expect(String(res.headers['set-cookie'])).toContain('lcn_access=');
     });
   });
 });

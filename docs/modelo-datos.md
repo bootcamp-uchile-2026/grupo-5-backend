@@ -1,7 +1,8 @@
-# Modelo de datos (Hito 3)
+# Modelo de datos (entrega final, 0.5.0)
 
-Motor: PostgreSQL 16, con TypeORM. La estructura y los datos de prueba se crean **solo con migraciones de
-TypeORM** ([`src/database/migrations`](../src/database/migrations)). El ORM nunca modifica el esquema por su
+Motor: PostgreSQL 16, con TypeORM. La estructura se crea **solo con migraciones de TypeORM**
+([`src/database/migrations`](../src/database/migrations)); los datos de prueba se cargan aparte con
+`npm run db:seed` ([`src/database/semillas`](../src/database/semillas)). El ORM nunca modifica el esquema por su
 cuenta (`synchronize: false`).
 
 ## Migraciones
@@ -9,23 +10,27 @@ cuenta (`synchronize: false`).
 | # | Migración | Qué hace |
 |---|---|---|
 | 1 | `EsquemaInicial1788220800000` | Hito 2: usuarios, libros, carrito, pedidos y pagos |
-| 2 | `DatosPruebaIniciales1788220800001` | Hito 2: 3 cuentas (una por rol) y 24 libros |
-| 3 | `EsquemaHito31792022400000` | Hito 3: cuenta, ficha ampliada del libro, categorías, reseñas, libreros, listas de deseos, club de lectura, cupones, newsletter y compra como invitado |
-| 4 | `DatosPruebaHito31792022400001` | Hito 3: categorías del menú, 51 libros más, 10 cuentas, 5 libreros, reseñas, cupones y un club |
-| 5 | `CierreHito31794355200000` | Imágenes subidas, direcciones guardadas, preguntas al librero, RUT/ciudad/código postal del despacho y versión de sesión |
-| 6 | `DatosPruebaCierreHito31794355200001` | Subgénero de todos los libros, galería y video para la demo |
+| 2 | `EsquemaHito31792022400000` | Hito 3: cuenta, ficha ampliada del libro, categorías, reseñas, libreros, listas de deseos, club de lectura, cupones, newsletter y compra como invitado |
+| 3 | `CierreHito31794355200000` | Imágenes subidas, direcciones guardadas, preguntas al librero, RUT/ciudad/código postal del despacho y versión de sesión |
+| 4 | `UsuariosActivos1796947200000` | Entrega final: `usuarios.activo`, para deshabilitar cuentas sin borrarlas (HU13) |
+| 5 | `ImagenesRutaRelativa1796947200001` | Las URL de imágenes subidas quedan relativas (`/uploads/...`) |
+| 6 | `CategoriasMenu1796947200002` | Las 62 categorías de los menús Catálogo y Descubre (son datos de la aplicación, no de prueba) |
+| 7 | `QuitarMigracionesAplicadas1796947200003` | Elimina la tabla `migraciones_aplicadas` de los scripts SQL antiguos |
+| 8 | `ColeccionesFechaPorDefecto1796947200004` | Deja el default de `colecciones.publicada_en` como lo escribe TypeORM |
 
 - **Al arrancar**, la API aplica las migraciones pendientes (`DB_MIGRAR_AL_INICIAR=true`): en el servidor
   basta con levantar una versión nueva de la imagen.
 - **A mano**: `npm run migration:show`, `npm run migration:run` y `npm run migration:revert`
   (dentro del contenedor: `docker compose exec api npm run typeorm -- migration:show`).
 - **Cambios nuevos**: `npm run migration:generate -- src/database/migrations/NombreDelCambio` compara las
-  entidades con la base y escribe la migración.
-- Todas tienen `down`: se pueden revertir una a una hasta dejar la base vacía. Al revertir datos de prueba se
-  conservan las filas que ya tienen pedidos asociados.
-- Las migraciones 1 a 4 son idempotentes (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`), así que también se
-  aplicaron sin problemas sobre la base del servidor, que se había creado con los scripts SQL de hitos
-  anteriores.
+  entidades con la base y escribe la migración. Las 24 tablas tienen entidad y las entidades declaran los
+  mismos tipos, restricciones, índices y llaves que las migraciones, así que sin cambios en las entidades
+  no propone nada (una prueba e2e lo verifica).
+- Todas tienen `down`: se pueden revertir una a una hasta dejar la base vacía.
+- Las migraciones 1 a 3 son idempotentes (`IF NOT EXISTS`), así que también se aplicaron sobre la base del
+  servidor, que se había creado con los scripts SQL de hitos anteriores.
+- Las migraciones de datos de prueba de versiones anteriores (`DatosPrueba*`) se quitaron: en una base que
+  ya las tenía aplicadas quedan registradas en `migraciones_typeorm` sin efecto.
 - Los registros de cada ejecución quedan en la tabla `migraciones_typeorm`.
 
 ## Diagrama entidad-relación
@@ -80,6 +85,7 @@ erDiagram
         varchar proveedor_auth "LOCAL | GOOGLE | FACEBOOK"
         varchar proveedor_id
         int version_sesion "cerrar sesión invalida los refresh"
+        boolean activo "false: deshabilitada por un ADMIN"
         timestamptz creado_en
         timestamptz actualizado_en
     }
@@ -318,8 +324,7 @@ erDiagram
     }
 ```
 
-Se omiten las fechas de creación y actualización que no aportan a la relación entre tablas. La tabla
-`migraciones_aplicadas` es un registro interno del script del Hito 3 y no se relaciona con las demás.
+Se omiten las fechas de creación y actualización que no aportan a la relación entre tablas.
 
 ## Decisiones
 
@@ -335,5 +340,6 @@ Se omiten las fechas de creación y actualización que no aportan a la relación
 | Restricciones `CHECK` e índices únicos parciales | La base rechaza por sí sola stock negativo, totales que no cuadran, dos pagos aprobados por pedido o dos direcciones predeterminadas |
 | Imágenes en disco, metadatos en `imagenes` | Los archivos los sirve el servidor de estáticos (`/uploads`); la base guarda quién los subió, para qué libro y su URL. En Docker la carpeta es un volumen |
 | `version_sesion` en `usuarios` | Cerrar sesión invalida todos los refresh tokens del usuario sin tener que guardar cada token |
+| Deshabilitar usuarios (`activo`) en vez de borrarlos | La cuenta conserva sus pedidos y reseñas; borrarla es imposible si tiene pedidos |
 | `pagos` no guarda número de tarjeta ni CVV | Solo los últimos 4 dígitos, aunque la pasarela sea ficticia |
 | `tokens_usuario` guarda el SHA-256 | Si la base se filtra, los enlaces de verificación y recuperación no se pueden usar |

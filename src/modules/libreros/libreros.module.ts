@@ -12,6 +12,7 @@ import {
   LibroRecomendacionesController,
 } from './libreros.controller';
 import { LibrerosService } from './libreros.service';
+import { LibreroSeguidor } from './entities/librero-seguidor.entity';
 import { PreguntaLibrero } from './entities/pregunta-librero.entity';
 import { LibreroExistePipe } from './pipes/librero-existe.pipe';
 import { PreguntasLibreroController } from './preguntas-librero.controller';
@@ -24,6 +25,7 @@ import { PreguntasLibreroService } from './preguntas-librero.service';
       RecomendacionLibrero,
       Coleccion,
       PreguntaLibrero,
+      LibreroSeguidor,
     ]),
     LibrosModule,
     UsuariosModule,

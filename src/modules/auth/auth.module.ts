@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsuariosModule } from '../usuarios/usuarios.module';
 import { AuthController, UsuariosAuthController } from './auth.controller';
@@ -17,6 +18,16 @@ import { SocialAuthService } from './social-auth.service';
   imports: [
     UsuariosModule,
     TypeOrmModule.forFeature([TokenUsuario]),
+    // Límite de intentos por IP para las rutas con @LimiteIntentos().
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => [
+        {
+          ttl: 60_000,
+          limit: Number(config.get('THROTTLE_AUTH_LIMITE', 10)),
+        },
+      ],
+    }),
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],

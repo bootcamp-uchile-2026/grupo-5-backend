@@ -24,7 +24,8 @@ COPY --from=build /app/dist ./dist
 # Reposición de stock antes de una demo (POST /admin/reiniciar-stock)
 COPY scripts/reset-stock.sql scripts/reset-stock.js ./scripts/
 # Carpeta de las imágenes subidas; en docker compose es un volumen.
-RUN mkdir -p /app/uploads && chown node:node /app/uploads
+# Logs con rotación diaria (LOG_DIR); en docker compose también es un volumen.
+RUN mkdir -p /app/uploads /app/logs && chown node:node /app/uploads /app/logs
 
 # No ejecutar como root
 USER node
