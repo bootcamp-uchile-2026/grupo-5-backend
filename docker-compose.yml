@@ -7,13 +7,17 @@
 #
 # Para construir la imagen desde el código (desarrollo), sumar el override:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# Nombre fijo del proyecto: los contenedores y la red no dependen de la carpeta
+# desde la que se levanta.
+name: leeconnos
+
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-leeconnos}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leeconnos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
       POSTGRES_DB: ${POSTGRES_DB:-leeconnos}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -36,8 +40,10 @@ services:
         condition: service_healthy
     env_file: .env
     environment:
+      # Tiene prioridad sobre el .env: el servidor siempre corre en producción.
+      NODE_ENV: production
       # Dentro de la red de compose la base se llama "db".
-      DATABASE_URL: postgresql://${POSTGRES_USER:-leeconnos}:${POSTGRES_PASSWORD:-leeconnos}@db:5432/${POSTGRES_DB:-leeconnos}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-leeconnos}:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}@db:5432/${POSTGRES_DB:-leeconnos}
       DB_SSL: 'false'
       UPLOADS_DIR: /app/uploads
       LOG_DIR: /app/logs
@@ -46,8 +52,10 @@ services:
       - uploads:/app/uploads
       # Archivos de log (rotación diaria, 14 días): sobreviven a cada versión.
       - logs:/app/logs
+    # Por defecto solo en 127.0.0.1: desde internet se entra por Caddy (HTTPS).
+    # API_BIND=0.0.0.0 la expone por http://IP:3000 (solo durante la transición).
     ports:
-      - '${PORT:-3000}:${PORT:-3000}'
+      - '${API_BIND:-127.0.0.1}:${PORT:-3000}:${PORT:-3000}'
 
   # HTTPS: docker compose --profile https up -d
   # Caddy obtiene y renueva solo el certificado de Let's Encrypt para DOMINIO
@@ -70,9 +78,17 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
+# Nombres explícitos: con VOLUMENES=grupo-5-backend el servidor actual sigue
+# usando los volúmenes que ya tienen la base, las imágenes y los logs.
 volumes:
   pgdata:
+    name: ${VOLUMENES:-leeconnos}_pgdata
   uploads:
+    name: ${VOLUMENES:-leeconnos}_uploads
   logs:
+    name: ${VOLUMENES:-leeconnos}_logs
+  # Certificado de Let's Encrypt: se conserva entre reinicios de Caddy.
   caddy_data:
+    name: ${VOLUMENES:-leeconnos}_caddy_data
   caddy_config:
+    name: ${VOLUMENES:-leeconnos}_caddy_config
