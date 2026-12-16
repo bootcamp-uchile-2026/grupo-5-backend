@@ -56,7 +56,7 @@ INSERT INTO categorias (nombre, tipo, grupo, orden) VALUES
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------- usuarios
--- Misma contraseña de desarrollo que el Hito 2: "LeeConNos2026".
+-- Misma contraseña de desarrollo que las cuentas del Hito 2.
 INSERT INTO usuarios (id, nombre, apellido, email, password_hash, rol, generos_favoritos, email_verificado) VALUES
   -- Libreros (dueños de los perfiles diseñados por UX)
   ('bbbbbbbb-0000-4000-8000-000000000001', 'Gregorio', 'Samsa', 'gregorio@leeconnos.cl',

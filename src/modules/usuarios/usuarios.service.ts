@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
 import { Repository } from 'typeorm';
 import {
+  CredencialesInvalidasException,
   EmailYaRegistradoException,
   PermisoDenegadoException,
   UsuarioNoEncontradoException,
@@ -119,11 +120,31 @@ export class UsuariosService {
     await this.repo.update({ id }, { emailVerificado: true });
   }
 
+  /**
+   * Cambia la contraseña y cierra las sesiones abiertas en otros dispositivos
+   * (los refresh tokens anteriores dejan de servir).
+   */
   async cambiarPassword(id: string, password: string): Promise<void> {
     await this.repo.update(
       { id },
       { passwordHash: await bcrypt.hash(password, RONDAS_BCRYPT) },
     );
+    await this.incrementarVersionSesion(id);
+  }
+
+  /** Cambio de contraseña desde la cuenta: exige la contraseña actual. */
+  async cambiarPasswordPropia(
+    id: string,
+    passwordActual: string,
+    passwordNueva: string,
+  ): Promise<void> {
+    const usuario = await this.obtener(id);
+    if (
+      !usuario.passwordHash ||
+      !(await bcrypt.compare(passwordActual, usuario.passwordHash))
+    )
+      throw new CredencialesInvalidasException();
+    await this.cambiarPassword(id, passwordNueva);
   }
 
   async actualizar(id: string, dto: UpdateUsuarioDto): Promise<Usuario> {
@@ -134,8 +155,6 @@ export class UsuariosService {
     if (dto.generosFavoritos !== undefined)
       usuario.generosFavoritos = dto.generosFavoritos;
     if (dto.avatarUrl !== undefined) usuario.avatarUrl = dto.avatarUrl;
-    if (dto.password !== undefined)
-      usuario.passwordHash = await bcrypt.hash(dto.password, RONDAS_BCRYPT);
     if (
       dto.recibirNovedades !== undefined &&
       dto.recibirNovedades !== usuario.recibirNovedades

@@ -25,6 +25,8 @@ import {
   UsuarioAutenticado,
 } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
+import { Rol } from '../usuarios/entities/usuario.entity';
+import { PermisoDenegadoException } from '../../common/exceptions/app.exceptions';
 import { RecomendacionLibreroResponseDto } from '../libreros/dto/librero-response.dto';
 import { LibrerosModule } from '../libreros/libreros.module';
 import { LibrerosService } from '../libreros/libreros.service';
@@ -206,18 +208,24 @@ export class RecomendacionesController {
     return this.recomendaciones.paraUsuario(usuario.id, query.limite);
   }
 
-  @Public()
   @Get('usuario/:usuarioId')
+  @ApiBearerAuth()
   @ApiOperation({
     summary:
-      'Recomendaciones personalizadas de un usuario (ruta del Hito 2; preferir GET /recomendaciones/para-mi)',
+      'Recomendaciones de un usuario (ruta del Hito 2; usar GET /recomendaciones/para-mi)',
+    description:
+      'Revela gustos e historial de compras: solo el propio usuario o un ADMIN.',
+    deprecated: true,
   })
   @ApiOkResponse({ type: [RecomendacionDto] })
-  @ApiErrores(400, [404, 'USUARIO_NO_ENCONTRADO'])
+  @ApiErrores(400, 401, 403, [404, 'USUARIO_NO_ENCONTRADO'])
   paraUsuario(
     @Param('usuarioId', UuidPipe) usuarioId: string,
     @Query() query: GenerarRecomendacionesQueryDto,
+    @CurrentUser() actual: UsuarioAutenticado,
   ): Promise<RecomendacionDto[]> {
+    if (actual.rol !== Rol.ADMIN && actual.id !== usuarioId)
+      throw new PermisoDenegadoException();
     return this.recomendaciones.paraUsuario(usuarioId, query.limite);
   }
 }

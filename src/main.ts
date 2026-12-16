@@ -17,8 +17,11 @@ try {
 }
 
 async function bootstrap() {
+  // Sin el lector de JSON por defecto: configurarApp lo registra después de
+  // asignar el x-request-id, para que un JSON inválido también lo tenga.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: crearLogger(),
+    bodyParser: false,
   });
   const config = app.get(ConfigService);
 
@@ -27,11 +30,13 @@ async function bootstrap() {
   const swagger = new DocumentBuilder()
     .setTitle('LeeConNos API')
     .setDescription(
-      'API del e-commerce de libros LeeConNos — Hito 3.\n\n' +
+      'API del e-commerce de libros LeeConNos — Entrega final.\n\n' +
         '**Funcional sobre PostgreSQL:** auth (JWT con refresh, verificación de correo, recuperación de contraseña, ' +
         'Google y Facebook), usuarios, catálogo con filtros y categorías del menú, carrito, cupones, pedidos ' +
         '(también como invitado), reseñas, libreros, recomendaciones, listas de deseos, club de lectura y newsletter.\n\n' +
-        '**Dummy con reglas predecibles:** costo de envío, pago, seguimiento y envío de correos (quedan en el log).\n\n' +
+        '**Correos:** se envían por SMTP si `SMTP_HOST` está configurado; si no, quedan en el log.\n\n' +
+        '**Dummy con reglas predecibles:** costo de envío, pago y seguimiento.\n\n' +
+        '**Imágenes:** las URL propias son rutas relativas (`/uploads/...`) que se combinan con la URL base de la API.\n\n' +
         'Todos los errores usan la estructura `ErrorResponseDto` y toda respuesta incluye el header `x-request-id`.',
     )
     .setVersion(VERSION_APP)

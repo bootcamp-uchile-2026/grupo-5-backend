@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Post,
   Req,
@@ -43,7 +44,13 @@ import { LoginDto } from './dto/login.dto';
 import { COOKIE_REFRESH, SesionCookiesService } from './sesion-cookies.service';
 
 const NOTA_COOKIES =
-  'Además del body, deja la sesión en cookies HttpOnly (lcn_access y lcn_refresh) para la Aplicación Web.';
+  'Deja la sesión en cookies HttpOnly (lcn_access y lcn_refresh) para la Aplicación Web. ' +
+  'Los tokens también vienen en el body (Mobile, Swagger), salvo que la petición traiga el header x-sesion: cookie: ' +
+  'así un script inyectado en la Web no puede leerlos.';
+
+/** La Web pide la sesión solo en cookies con el header x-sesion: cookie. */
+const soloCookie = (valor: string | undefined) =>
+  valor?.toLowerCase() === 'cookie';
 
 /** refreshToken del body (Mobile) o de la cookie HttpOnly (Web). */
 const refreshDe = (req: Request, dto?: RefreshTokenDto): string | undefined =>
@@ -60,13 +67,23 @@ export class AuthController {
     private readonly sesion: SesionCookiesService,
   ) {}
 
+  /**
+   * Deja la sesión en cookies y responde los datos. Si la sesión es solo por
+   * cookie, los tokens no se devuelven en el body: el JavaScript de la página
+   * no debe poder leerlos.
+   */
   private async conCookies(
     res: Response,
     auth: Promise<AuthResponseDto>,
+    soloEnCookie = false,
   ): Promise<AuthResponseDto> {
     const respuesta = await auth;
     this.sesion.establecer(res, respuesta);
-    return respuesta;
+    if (!soloEnCookie) return respuesta;
+    const sinTokens: AuthResponseDto = { ...respuesta };
+    delete sinTokens.accessToken;
+    delete sinTokens.refreshToken;
+    return sinTokens;
   }
 
   @Public()
@@ -84,8 +101,9 @@ export class AuthController {
   registrar(
     @Body() dto: CreateUsuarioDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-sesion') sesion?: string,
   ): Promise<AuthResponseDto> {
-    return this.conCookies(res, this.auth.registrar(dto));
+    return this.conCookies(res, this.auth.registrar(dto), soloCookie(sesion));
   }
 
   @Public()
@@ -104,8 +122,9 @@ export class AuthController {
   login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-sesion') sesion?: string,
   ): Promise<AuthResponseDto> {
-    return this.conCookies(res, this.auth.login(dto));
+    return this.conCookies(res, this.auth.login(dto), soloCookie(sesion));
   }
 
   @Get('me')
@@ -138,7 +157,12 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
-    return this.conCookies(res, this.auth.refrescar(refreshDe(req, dto)));
+    // Si el refresh vino de la cookie (Web), los tokens nuevos no van en el body.
+    return this.conCookies(
+      res,
+      this.auth.refrescar(refreshDe(req, dto)),
+      !dto?.refreshToken,
+    );
   }
 
   @Public()

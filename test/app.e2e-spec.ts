@@ -51,7 +51,10 @@ describe('LeeConNos API (e2e)', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>();
+    // Igual que main.ts: el lector de JSON lo registra configurarApp.
+    app = moduleRef.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
     configurarApp(app);
     await app.init();
     http = request(app.getHttpServer());
@@ -435,8 +438,11 @@ describe('LeeConNos API (e2e)', () => {
 
     it('las recomendaciones usan el historial real de compras', async () => {
       const yo = (await http.get('/auth/me').set(auth())).body;
+      // Solo el propio usuario o un ADMIN: revela gustos e historial de compras.
+      await http.get(`/recomendaciones/usuario/${yo.id}`).expect(401);
       const res = await http
         .get(`/recomendaciones/usuario/${yo.id}`)
+        .set(auth())
         .expect(200);
       // Compró "Fundación": se le recomienda el resto de ciencia ficción, no el mismo libro.
       expect(res.body.length).toBeGreaterThan(0);
@@ -450,6 +456,7 @@ describe('LeeConNos API (e2e)', () => {
         (
           await http
             .get(`/recomendaciones/usuario/${yo.id}`)
+            .set(auth())
             .query({ limite: 2 })
         ).body,
       ).toHaveLength(2);
@@ -683,6 +690,17 @@ describe('LeeConNos API (e2e)', () => {
     });
 
     it('renueva la sesión con el refreshToken, que no sirve como token de acceso', async () => {
+      // Restablecer la contraseña cerró las sesiones abiertas antes.
+      await http
+        .post('/auth/refresh')
+        .send({ refreshToken: refreshNuevo })
+        .expect(401);
+      refreshNuevo = (
+        await http
+          .post('/auth/login')
+          .send({ email: emailNuevo, password: 'otra-clave-123' })
+          .expect(200)
+      ).body.refreshToken;
       const res = await http
         .post('/auth/refresh')
         .send({ refreshToken: refreshNuevo })
@@ -1013,9 +1031,15 @@ describe('LeeConNos API (e2e)', () => {
         .expect(200);
       await agente.delete('/carrito').set('Origin', ORIGEN_WEB).expect(204);
 
-      // Renovar sin body: el refreshToken viaja en la cookie.
+      // Renovar sin body: el refreshToken viaja en la cookie, y los tokens
+      // nuevos solo vuelven en cookies (el JavaScript de la página no los lee).
       const renovado = await agente.post('/auth/refresh').expect(200);
-      const refreshAnterior = renovado.body.refreshToken as string;
+      expect(renovado.body.accessToken).toBeUndefined();
+      expect(renovado.body.refreshToken).toBeUndefined();
+      const refreshAnterior = (cookieDe(renovado, 'lcn_refresh') ?? '')
+        .split(';')[0]
+        .slice('lcn_refresh='.length);
+      expect(refreshAnterior).not.toBe('');
 
       const salida = await agente.post('/auth/logout').expect(204);
       expect(cookieDe(salida, 'lcn_access')).toMatch(
@@ -1572,6 +1596,139 @@ describe('LeeConNos API (e2e)', () => {
         .post('/auth/login')
         .send({ email: correo, password: 'ClaveSegura123' })
         .expect(200);
+    });
+  });
+
+  describe('Entrega final: observaciones del informe de análisis de código', () => {
+    it('crear un club con fecha de fin anterior al inicio responde 400, no 500', async () => {
+      const res = await http
+        .post('/club-lectura')
+        .set(auth())
+        .send({
+          libroId: FUNDACION,
+          titulo: 'Club con fechas al revés',
+          fechaInicio: '2026-12-10',
+          fechaFin: '2026-12-01',
+        })
+        .expect(400);
+      expect(res.body.error).toBe('FECHAS_CLUB_INVALIDAS');
+    });
+
+    it('un ADMIN no puede actualizar el progreso de quien no participa (403, no 500)', async () => {
+      const admin = await login('admin@leeconnos.cl');
+      const club = await http
+        .post('/club-lectura')
+        .set(auth())
+        .send({
+          libroId: FUNDACION,
+          titulo: 'Club de prueba del progreso',
+          fechaInicio: '2026-12-01',
+        })
+        .expect(201);
+      const yo = (await http.get('/auth/me').set(auth())).body;
+      const otro = (
+        await http
+          .get('/auth/me')
+          .set('Authorization', `Bearer ${await login('librero@leeconnos.cl')}`)
+      ).body;
+      // El creador participa: el ADMIN puede actualizar su progreso.
+      await http
+        .put(
+          `/club-lectura/${club.body.id as string}/progreso/${yo.id as string}`,
+        )
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ paginaActual: 10, porcentaje: 5 })
+        .expect(200);
+      const res = await http
+        .put(
+          `/club-lectura/${club.body.id as string}/progreso/${otro.id as string}`,
+        )
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ paginaActual: 10, porcentaje: 5 })
+        .expect(403);
+      expect(res.body.error).toBe('NO_ES_PARTICIPANTE');
+    });
+
+    it('un JSON mal formado responde 400 JSON_INVALIDO con su x-request-id', async () => {
+      const res = await http
+        .post('/auth/login')
+        .set('Content-Type', 'application/json')
+        .set('x-request-id', 'json-roto-1')
+        .send('{"email": ')
+        .expect(400);
+      expect(res.body.error).toBe('JSON_INVALIDO');
+      expect(res.body.message).toBe('El body no es un JSON válido');
+      expect(res.headers['x-request-id']).toBe('json-roto-1');
+      expect(res.body.requestId).toBe('json-roto-1');
+    });
+
+    it('el detalle de las validaciones viene en español', async () => {
+      const res = await http
+        .post('/auth/registro')
+        .send({ nombre: 'A', email: 'no-es-correo', password: '123', extra: 1 })
+        .expect(400);
+      expect(res.body.detalles).toEqual(
+        expect.arrayContaining([
+          'email debe ser un correo electrónico válido',
+          'password debe tener al menos 8 caracteres',
+          'el campo extra no está permitido',
+        ]),
+      );
+    });
+
+    it('cambiar la contraseña exige la actual y cierra las otras sesiones', async () => {
+      const correo = `clave-${Date.now()}@leeconnos.cl`;
+      const registro = await http
+        .post('/auth/registro')
+        .send({ nombre: 'Clave', email: correo, password: 'ClaveSegura123' })
+        .expect(201);
+      const acceso = `Bearer ${registro.body.accessToken as string}`;
+
+      // PATCH /usuarios/:id ya no acepta la contraseña.
+      await http
+        .patch(`/usuarios/${registro.body.usuario.id as string}`)
+        .set('Authorization', acceso)
+        .send({ password: 'OtraClave123' })
+        .expect(400);
+
+      const mala = await http
+        .put('/usuarios/me/password')
+        .set('Authorization', acceso)
+        .send({
+          passwordActual: 'NoEsLaClave1',
+          passwordNueva: 'NuevaClave123',
+        })
+        .expect(401);
+      expect(mala.body.error).toBe('CREDENCIALES_INVALIDAS');
+
+      await http
+        .put('/usuarios/me/password')
+        .set('Authorization', acceso)
+        .send({
+          passwordActual: 'ClaveSegura123',
+          passwordNueva: 'NuevaClave123',
+        })
+        .expect(204);
+      await http
+        .post('/auth/refresh')
+        .send({ refreshToken: registro.body.refreshToken as string })
+        .expect(401);
+      await http
+        .post('/auth/login')
+        .send({ email: correo, password: 'NuevaClave123' })
+        .expect(200);
+    });
+
+    it('con x-sesion: cookie el login no devuelve los tokens en el body', async () => {
+      const res = await http
+        .post('/auth/login')
+        .set('x-sesion', 'cookie')
+        .send({ email: 'cliente@leeconnos.cl', password: 'LeeConNos2026' })
+        .expect(200);
+      expect(res.body.accessToken).toBeUndefined();
+      expect(res.body.refreshToken).toBeUndefined();
+      expect(res.body.usuario.email).toBe('cliente@leeconnos.cl');
+      expect(String(res.headers['set-cookie'])).toContain('lcn_access=');
     });
   });
 });
