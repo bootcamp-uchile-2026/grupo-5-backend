@@ -1,12 +1,12 @@
-# Servicios de la API · Hito 3
+# Servicios de la API · Entrega final (0.5.0)
 
 La fuente oficial y siempre actualizada es Swagger (`/docs`). Este documento resume qué hay, en qué estado
 está cada servicio y qué cambió respecto de los hitos anteriores, para coordinar con Web y Mobile.
 
 > **Novedades del Hito 3:** ver la [sección 6](#6-novedades-del-hito-3), el cierre (cookies, imágenes,
 > direcciones, preguntas al librero) en la [sección 7](#7-cierre-del-hito-3-versión-040) y la guía para el Front en
-> [`hito3-backend.md`](./hito3-backend.md). Reseñas, listas de deseos, libreros y club de lectura ya no
-> están en memoria (la sección 3 queda como referencia histórica).
+> [`hito3-backend.md`](./hito3-backend.md). Los cambios de la entrega final están en la
+> [sección 8](#8-entrega-final-versión-050).
 
 **Autenticación.** Toda ruta exige sesión salvo las marcadas como *Pública*. La sesión se obtiene en
 `POST /auth/login` o `POST /auth/registro` y dura `JWT_EXPIRES_IN` (2 h por defecto). Hay dos formas de enviarla:
@@ -152,13 +152,10 @@ y `estadoActual` con el último cumplido.
 
 Para la demo, con el valor por defecto un despacho llega a `ENTREGADO` 4 minutos después de pagar.
 
-## 3. En memoria, contrato congelado
+## 3. Persistencia
 
-Reseñas (`/resenas`), listas de deseos (`/listas-deseos`), libreros (`/libreros`) y club de lectura
-(`/club-lectura`) son **el mismo código del Hito 1, sin cambios** en rutas, DTO ni respuestas. Lo único agregado
-es `@Public()` en sus controllers, para que sigan funcionando sin token. Guardan los datos en memoria:
-**se pierden al reiniciar la API**. No validan contra la base que los `usuarioId` o `libroId` existan.
-Su paso a PostgreSQL y a rutas con token queda para el Hito 3.
+Todos los módulos guardan sus datos en PostgreSQL; ninguno usa memoria. Las rutas antiguas que
+duplican a otras aparecen como *deprecated* en Swagger, con la ruta que las reemplaza.
 
 ## 4. Códigos de error
 
@@ -166,11 +163,16 @@ Todos responden con `ErrorResponseDto`: `{ statusCode, error, message, detalles?
 
 | HTTP | `error` | Cuándo |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Body o query inválidos; `detalles` trae un mensaje por campo |
+| 400 | `VALIDATION_ERROR` | Body o query inválidos; `detalles` trae un mensaje por campo, en español |
+| 400 | `JSON_INVALIDO` | El body no es un JSON bien formado |
+| 400 | `DATOS_INVALIDOS` · `REFERENCIA_INEXISTENTE` · `FECHAS_CLUB_INVALIDAS` | Un valor no cumple una regla de la base o apunta a un registro que no existe |
 | 400 | `ID_INVALIDO` | Un id de la ruta no es UUID |
 | 401 | `TOKEN_REQUERIDO` · `TOKEN_INVALIDO` · `CREDENCIALES_INVALIDAS` | |
 | 402 | `PAGO_RECHAZADO` | El motivo viene en `detalles[0]` |
 | 403 | `PERMISO_DENEGADO` | Rol insuficiente o recurso de otro usuario |
+| 403 | `USUARIO_DESHABILITADO` | Un ADMIN deshabilitó la cuenta |
+| 429 | `DEMASIADAS_SOLICITUDES` | Demasiados intentos en login, registro, recuperación, preguntas o newsletter |
+| 503 | `BASE_DE_DATOS_NO_DISPONIBLE` | `GET /health` cuando la base no responde |
 | 404 | `LIBRO_NO_ENCONTRADO` · `USUARIO_NO_ENCONTRADO` · `PEDIDO_NO_ENCONTRADO` · `ITEM_NO_ESTA_EN_CARRITO` · `ISBN_NO_ENCONTRADO` · `RECURSO_NO_ENCONTRADO` · `RUTA_NO_ENCONTRADA` | |
 | 409 | `EMAIL_YA_REGISTRADO` · `ISBN_DUPLICADO` · `STOCK_INSUFICIENTE` · `CARRITO_VACIO` · `ESTADO_PEDIDO_INVALIDO` · `SEGUIMIENTO_NO_DISPONIBLE` · `RECURSO_EN_USO` | |
 | 422 | `ENVIO_SIN_COBERTURA` | |
@@ -415,7 +417,8 @@ Sin `SMTP_HOST`, siguen quedando solo en el log. Configuración en `despliegue.m
 |---|---|---|
 | `GET /usuarios` | ADMIN | Lista las cuentas; cada una trae `activo` |
 | `GET /usuarios/{id}` | La propia o ADMIN | Consulta una cuenta |
-| `PATCH /usuarios/{id}` | La propia o ADMIN | Modifica nombre, géneros, avatar o contraseña |
+| `PATCH /usuarios/{id}` | La propia o ADMIN | Modifica nombre, apellido, géneros o avatar (ya no la contraseña) |
+| `PUT /usuarios/me/password` | La propia | `{ passwordActual, passwordNueva }`; cierra las demás sesiones |
 | `PATCH /usuarios/{id}/estado` | ADMIN | `{ "activo": false }` deshabilita la cuenta y cierra sus sesiones; `true` la habilita |
 | `DELETE /usuarios/{id}` | La propia o ADMIN | Elimina la cuenta (409 si tiene pedidos) |
 
@@ -436,3 +439,21 @@ ni entrar con Google o Facebook. Un ADMIN no puede deshabilitar su propia cuenta
 |---|---|---|
 | `USUARIO_DESHABILITADO` | 403 | La cuenta fue deshabilitada por un ADMIN (login, refresh o acceso social) |
 | `DEMASIADAS_SOLICITUDES` | 429 | Se superó el límite de intentos por minuto en una ruta de autenticación |
+| `JSON_INVALIDO` | 400 | El body no es un JSON bien formado (antes respondía 400 genérico sin `requestId`) |
+| `DATOS_INVALIDOS` · `REFERENCIA_INEXISTENTE` | 400 | Un valor viola una regla de la base o apunta a un registro inexistente (antes 500) |
+| `FECHAS_CLUB_INVALIDAS` | 400 | Al crear un club, `fechaFin` es anterior a `fechaInicio` (antes 500) |
+| `BASE_DE_DATOS_NO_DISPONIBLE` | 503 | `GET /health` cuando la base no responde |
+
+### Cambios para Web y Mobile
+
+- **Imágenes con ruta relativa.** `url` de `POST /imagenes` y las portadas subidas vienen como
+  `/uploads/<archivo>`: hay que anteponer la URL base de la API. Las portadas de Open Library siguen
+  siendo URL completas.
+- **Sesión Web sin tokens en el body.** Con el header `x-sesion: cookie` en login, registro y refresh,
+  la API deja solo las cookies HttpOnly y no devuelve `accessToken`/`refreshToken` en el JSON.
+- **Mensajes de validación en español** en `detalles`.
+- `GET /recomendaciones/usuario/{id}` ahora exige sesión (la propia cuenta o ADMIN) y está *deprecated*:
+  usar `GET /recomendaciones/para-mi`.
+- Rutas *deprecated* (siguen funcionando): `POST /resenas` y `GET /resenas/libro/{id}` →
+  `/libros/{id}/resenas`; `GET /listas-deseos/usuario/{id}` → `GET /listas-deseos`;
+  `POST /direcciones/{id}/predeterminada` → `PATCH /direcciones/{id}`.

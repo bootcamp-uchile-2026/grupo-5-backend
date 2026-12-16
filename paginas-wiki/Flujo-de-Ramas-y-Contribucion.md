@@ -71,17 +71,17 @@ docs: actualizar README con instrucciones de instalación
 
 ## Publicar y taguear una entrega
 
-Cada entrega lleva dos tags sobre el mismo commit de `main`: el de versión (`v0.4.0`, que dispara la
-publicación de la imagen en Docker Hub) y el del hito (`hito-3`).
+Cada entrega lleva dos tags sobre el mismo commit de `main`: el de versión (`v0.5.0`, que dispara la
+publicación de la imagen en Docker Hub) y el del hito (`entrega-final`).
 
 ```bash
 # En main, después del último merge
-git tag v0.4.0
-git tag -a hito-3 -m "Entrega Hito 3 - Backend LeeConNos"
-git push origin v0.4.0 hito-3
+git tag v0.5.0
+git tag -a entrega-final -m "Entrega final - Backend LeeConNos"
+git push origin v0.5.0 entrega-final
 
 # Hash del commit para la presentación
-git rev-list -n 1 hito-3
+git rev-list -n 1 entrega-final
 ```
 
 Ver [Versionado y despliegue](Versionado-y-Despliegue).

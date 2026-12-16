@@ -51,7 +51,8 @@ Los tres números deben coincidir; el workflow de publicación falla si el tag n
 4. GitHub Actions (`.github/workflows/docker-publish.yml`) verifica que el tag coincide con `package.json`,
    corre las pruebas e2e contra un PostgreSQL limpio y publica:
    - `montseastica/leeconnos-backend:0.4.1`
-   - `montseastica/leeconnos-backend:latest`
+
+   No se publica `latest`: el servidor siempre indica la versión exacta en `API_VERSION`.
 
    El avance se ve en la pestaña **Actions** del repositorio; la imagen, en Docker Hub.
 
@@ -87,12 +88,13 @@ Variables a revisar en el `.env` del servidor:
 | Variable | Valor en el servidor |
 |---|---|
 | `DOCKERHUB_USUARIO` | Usuario de Docker Hub donde se publicó la imagen |
-| `API_VERSION` | Versión a ejecutar, por ejemplo `0.4.0` |
+| `API_VERSION` | Versión a ejecutar, por ejemplo `0.5.0` |
 | `NODE_ENV` | `production` |
 | `JWT_SECRET` | 32 caracteres aleatorios o más (`openssl rand -hex 48`) |
 | `POSTGRES_PASSWORD` | Clave propia (solo letras y números) |
-| `CORS_ORIGIN` | URL de la Aplicación Web, por ejemplo `http://localhost:5173` mientras Front desarrolla |
-| `PUBLIC_URL` | URL pública de la API, para las URL de las imágenes: `http://3.131.220.134:3000` |
+| `CORS_ORIGIN` | Orígenes de la Aplicación Web separados por coma, por ejemplo `http://localhost:5173` mientras Front desarrolla. En producción no se acepta `*` |
+| `API_BIND` | `127.0.0.1` si se entra solo por HTTPS (Caddy); `0.0.0.0` para exponer también el puerto 3000 por HTTP |
+| `VOLUMENES` | Prefijo de los volúmenes. En este servidor, `grupo-5-backend`, para seguir usando la base existente |
 | `FRONTEND_URL` | URL de la Aplicación Web: los enlaces de los correos apuntan ahí (`/verificar-correo?token=...`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Servidor de correo para enviar los correos de verdad (ver abajo). Sin ellos, solo quedan en el log |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` | Ver sección 4 |
@@ -100,6 +102,35 @@ Variables a revisar en el `.env` del servidor:
 Si el servidor ya ejecutaba la API construida desde el código (Hito 2), **conservar el mismo `.env` y la
 misma carpeta**: el volumen `pgdata` mantiene los datos, y al arrancar la versión nueva las migraciones
 completan la base existente.
+
+La primera vez, en una base vacía, cargar los datos de prueba (en producción lo pide explícitamente):
+
+```bash
+docker compose exec api node dist/database/semillas/ejecutar.js --confirmar
+```
+
+### Pasar de 0.4.x a 0.5.0 (una sola vez)
+
+Desde la 0.5.0 el proyecto de Compose se llama `leeconnos` (antes tomaba el nombre de la carpeta,
+`grupo-5-backend`) y los volúmenes usan el prefijo de `VOLUMENES`. Para conservar los datos:
+
+1. Agregar al `.env`: `VOLUMENES=grupo-5-backend`, `API_VERSION=0.5.0`, `CORS_ORIGIN` con orígenes
+   concretos, un `JWT_SECRET` propio de 32 caracteres o más y `API_BIND` (ver la tabla).
+2. Detener el proyecto anterior **sin** `-v` (los volúmenes no se tocan):
+
+   ```bash
+   docker compose -p grupo-5-backend down
+   ```
+
+3. Levantar la versión nueva y revisar que responde con los datos de siempre:
+
+   ```bash
+   docker compose --profile https up -d
+   ```
+
+   ```bash
+   curl http://localhost:3000/health
+   ```
 
 ## 3. Desplegar y cambiar de versión
 
@@ -119,7 +150,7 @@ docker compose ps
 curl http://localhost:3000/health
 ```
 
-La respuesta incluye `"version":"0.4.0"`.
+La respuesta incluye `"version":"0.5.0"`.
 
 **Cambiar de versión** (subir o volver atrás), sin tocar el código:
 
@@ -174,7 +205,6 @@ certificado se guarda en el volumen `caddy_data`, así que no se vuelve a pedir 
 
    ```
    DOMINIO=3-131-220-134.sslip.io
-   PUBLIC_URL=https://3-131-220-134.sslip.io
    ```
 
 3. Levantar Caddy junto con la API:

@@ -6,10 +6,10 @@ versión de esa imagen. El paso a paso completo está en
 
 ```mermaid
 flowchart LR
-    P["package.json<br/>0.4.0"] --> T["tag de Git<br/>v0.4.0"]
+    P["package.json<br/>0.5.0"] --> T["tag de Git<br/>v0.5.0"]
     T --> A["GitHub Actions<br/>pruebas e2e"]
-    A --> I["Docker Hub<br/>leeconnos-backend:0.4.0"]
-    I --> S["Servidor<br/>API_VERSION=0.4.0"]
+    A --> I["Docker Hub<br/>leeconnos-backend:0.5.0"]
+    I --> S["Servidor<br/>API_VERSION=0.5.0"]
 ```
 
 ## Versiones estables
@@ -31,15 +31,15 @@ para funcionalidades nuevas.
 ## Publicar una versión
 
 1. Subir la versión en `package.json` e integrarla a `main`.
-2. `git tag v0.4.1 && git push origin v0.4.1`
+2. `git tag v0.5.1 && git push origin v0.5.1` (siempre sobre `main`)
 3. GitHub Actions comprueba que el tag coincide con `package.json`, corre las pruebas e2e y publica la imagen.
 
 ## Actualizar el servidor
 
 ```bash
-sed -i 's/^API_VERSION=.*/API_VERSION=0.4.1/' .env
+sed -i 's/^API_VERSION=.*/API_VERSION=0.5.1/' .env
 docker compose pull api && docker compose up -d api
-curl http://localhost:3000/health   # "version":"0.4.1"
+curl http://localhost:3000/health   # "version":"0.5.1"
 ```
 
 La base (`pgdata`), las imágenes (`uploads`) y los logs (`logs`) viven en volúmenes y se conservan. Las migraciones de la nueva

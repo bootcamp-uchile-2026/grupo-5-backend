@@ -114,7 +114,6 @@ Antes de ejecutar el proyecto, asegúrate de tener instalados los siguientes com
    | `COOKIE_DOMAIN` | No | — | Dominio padre para compartir la cookie entre subdominios |
    | `UPLOADS_DIR` | No | `uploads` | Carpeta de las imágenes subidas |
    | `IMAGEN_MAX_MB` | No | `2` | Tamaño máximo por imagen |
-   | `PUBLIC_URL` | No | host de la petición | URL pública de la API, para armar la URL de las imágenes |
    | `LOG_LEVEL` | No | `info` | Nivel mínimo de los logs: `error`, `warn`, `info`, `http`, `verbose`, `debug` |
    | `LOG_DIR` | No | `logs` | Carpeta de los archivos de log (`/app/logs` en Docker) |
    | `LOG_RETENCION` | No | `14d` | Días que se conservan los archivos de log antiguos |
@@ -124,6 +123,8 @@ Antes de ejecutar el proyecto, asegúrate de tener instalados los siguientes com
    | `SEGUIMIENTO_PASO_SEGUNDOS` | No | `60` | Segundos entre cada hito del seguimiento simulado |
    | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Solo Docker | `leeconnos` | Credenciales con que se crea el contenedor de PostgreSQL |
    | `DOCKERHUB_USUARIO`, `API_VERSION` | Solo Docker | — | Imagen de la API que descarga el servidor: `<usuario>/leeconnos-backend:<versión>` |
+   | `API_BIND` | Solo Docker | `127.0.0.1` | Interfaz donde se publica el puerto de la API. Con Caddy (HTTPS) basta `127.0.0.1`; `0.0.0.0` la expone por HTTP |
+   | `VOLUMENES` | Solo Docker | `leeconnos` | Prefijo de los volúmenes (base, imágenes, logs y certificado). En el servidor actual es `grupo-5-backend` |
 
 3. En caso de ejecutar en ambiente productivo, adicionalmente se debe modificar:
 
@@ -132,6 +133,9 @@ Antes de ejecutar el proyecto, asegúrate de tener instalados los siguientes com
      con `openssl rand -hex 48`.
    - `POSTGRES_PASSWORD`: una clave propia, solo con letras y números.
    - `CORS_ORIGIN`: la URL de la aplicación Web en vez de `*`.
+
+   Con `NODE_ENV=production` la API no arranca si `JWT_SECRET` falta, es el de ejemplo o
+   tiene menos de 32 caracteres, ni si `CORS_ORIGIN` es `*`.
 
    El archivo `.env` nunca se sube al repositorio.
 
@@ -145,10 +149,16 @@ Antes de ejecutar el proyecto, asegúrate de tener instalados los siguientes com
    ```
 
 2. En otra terminal, levanta la API con recarga automática al guardar. Al arrancar aplica
-   las migraciones de TypeORM pendientes, que crean las tablas y cargan los datos de prueba:
+   las migraciones de TypeORM pendientes, que crean las tablas y las categorías del menú:
 
    ```bash
    npm run start:dev
+   ```
+
+   La primera vez, carga los datos de prueba (libros, cuentas de ejemplo, cupones):
+
+   ```bash
+   npm run build && npm run db:seed
    ```
 
 3. Verifica que responde:
@@ -157,7 +167,7 @@ Antes de ejecutar el proyecto, asegúrate de tener instalados los siguientes com
    curl http://localhost:3000/health
    ```
 
-   Debe devolver `{"status":"ok","version":"0.4.0","db":"ok",...}`.
+   Debe devolver `{"status":"ok","version":"0.5.0","db":"ok",...}`.
 
 Si ya tienes un PostgreSQL propio, omite el paso 1 y apunta `DATABASE_URL` a esa base.
 
@@ -167,10 +177,12 @@ Otros scripts útiles:
 |---|---|
 | `npm run migration:show` | Lista las migraciones y cuáles están aplicadas |
 | `npm run migration:run` / `migration:revert` | Aplica las pendientes / revierte la última |
-| `npm run migration:generate -- src/database/migrations/Nombre` | Crea una migración comparando las entidades con la base |
-| `npm run db:reset` | Borra todas las tablas y vuelve a aplicar las migraciones |
+| `npm run migration:generate -- src/database/migrations/Nombre` | Crea una migración comparando las entidades con la base. Las entidades describen el mismo modelo que las migraciones: sin cambios en las entidades no propone nada |
+| `npm run db:seed` | Carga los datos de prueba (idempotente). En producción exige `-- --confirmar` |
+| `npm run db:reset` | Borra todas las tablas, vuelve a aplicar las migraciones y carga los datos de prueba |
 | `npm run db:reset-stock` | Repone el stock de los libros de prueba y cancela los pedidos pendientes de pago |
-| `npm run test:e2e` | 59 pruebas de punta a punta contra la base configurada en `.env` |
+| `npm run test` | Pruebas unitarias (logs, variables de entorno, servicios) |
+| `npm run test:e2e` | 71 pruebas de punta a punta contra la base configurada en `.env` |
 | `npm run lint` / `npm run format` | ESLint y Prettier |
 
 ## 5. Ejecución - Producción
@@ -178,19 +190,20 @@ Otros scripts útiles:
 En producción la API corre desde una imagen versionada publicada en Docker Hub
 ([`montseastica/leeconnos-backend`](https://hub.docker.com/r/montseastica/leeconnos-backend));
 el servidor no compila código en el despliegue. La versión de `package.json`, el tag de Git
-(`v0.4.0`) y el tag de la imagen (`0.4.0`) coinciden.
+(`v0.5.0`, creado sobre `main`) y el tag de la imagen (`0.5.0`) coinciden. Docker Hub no
+publica `latest`: el servidor siempre indica la versión exacta.
 
 1. **Publicar la imagen** de la versión de `package.json`. Hay dos formas:
-   - Automática: al crear el tag `v0.4.0` en `main`, GitHub Actions corre las pruebas y la
+   - Automática: al crear el tag `v0.5.0` en `main`, GitHub Actions corre las pruebas y la
      publica (requiere los secrets `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`).
-   - Manual, desde cualquier equipo con Docker (así se publicó la 0.4.0, desde el servidor):
+   - Manual, desde cualquier equipo con Docker:
 
      ```bash
      docker login -u montseastica
      sh scripts/publicar-imagen.sh montseastica
      ```
 
-2. **Ejecutarla en el servidor**, con `DOCKERHUB_USUARIO=montseastica` y `API_VERSION=0.4.0`
+2. **Ejecutarla en el servidor**, con `DOCKERHUB_USUARIO=montseastica` y `API_VERSION=0.5.0`
    en el `.env`:
 
    ```bash
@@ -273,7 +286,7 @@ src/
     └── seguimiento/        # Seguimiento del pedido                    → dummy
 scripts/                    # Reposición de stock, publicación de la imagen y PostgreSQL local
 test/                       # Pruebas e2e del flujo de compra
-docs/                       # Documentación técnica y backlog
+docs/                       # Documentación técnica
 .github/workflows/          # Publicación de la imagen en Docker Hub al crear un tag
 Dockerfile                  # Imagen de la API
 docker-compose.yml          # Servidor: imagen de Docker Hub + PostgreSQL (+ Caddy con el perfil https)
@@ -370,14 +383,13 @@ Para dudas o problemas con la API, abre un *issue* en
 
 ### Datos de prueba
 
-Las migraciones de TypeORM, al arrancar la API por primera vez, cargan 75 libros (con reseñas, cubriendo
-todas las categorías del menú de UX), 5 perfiles de libreros, cupones, un club de lectura y
-cuentas de ejemplo: `cliente@leeconnos.cl`, `librero@leeconnos.cl` y `admin@leeconnos.cl`, los
-libreros de los wireframes (`gregorio@`, `ana@`, `tyler@`, `clara@`) y los lectores que firman
-las reseñas (`lector1@` a `lector6@`).
-Su contraseña de desarrollo está indicada en la migración
-[`DatosPruebaIniciales`](./src/database/migrations/1788220800001-DatosPruebaIniciales.ts) y es
-válida solo para ambientes locales; en un ambiente público debe cambiarse.
+Los datos de prueba no son migraciones: se cargan aparte con `npm run db:seed`
+(ver [`src/database/semillas`](./src/database/semillas)). Son 75 libros (con reseñas,
+cubriendo todas las categorías del menú de UX), 5 perfiles de libreros, cupones, un club de
+lectura y cuentas de ejemplo: `cliente@leeconnos.cl`, `librero@leeconnos.cl` y
+`admin@leeconnos.cl`, los libreros de los wireframes (`gregorio@`, `ana@`, `tyler@`, `clara@`)
+y los lectores que firman las reseñas (`lector1@` a `lector6@`). Sus contraseñas son de
+desarrollo y las conoce el equipo; en un ambiente público deben cambiarse.
 
 Para probar sin esas cuentas basta con registrarse en `POST /auth/registro`.
 
@@ -425,7 +437,7 @@ dependencias de producción y corre con un usuario sin privilegios. La publica G
 al crear un tag `vX.Y.Z` que coincida con `package.json`. Para construirla a mano:
 
 ```bash
-docker build -t montseastica/leeconnos-backend:0.4.1 .
+docker build -t montseastica/leeconnos-backend:0.5.0 .
 ```
 
 El detalle (secrets de Docker Hub, cambio de versión en el servidor, HTTPS y cookies) está en
@@ -454,7 +466,7 @@ log con su enlace. La configuración con Gmail está en
 
 | Versión | Contenido | Estado |
 |---|---|---|
-| 0.5.0 | Entrega final: logs en archivos con rotación diaria y `x-request-id`, ocultamiento de tokens en los logs, límite de intentos en login, Helmet, deshabilitar usuarios (HU13), dependencias actualizadas y HTTPS documentado | Integración pendiente |
+| 0.5.0 | Entrega final: logs en archivos con rotación diaria y `x-request-id`, datos sensibles ocultos en los logs, límite de intentos, Helmet, deshabilitar usuarios (HU13), cambio de contraseña, errores en español y sin `500` por datos inválidos, imágenes con ruta relativa, datos de prueba fuera de las migraciones, entidades alineadas con las migraciones, transacciones y configuración segura por defecto | Tag `v0.5.0` sobre `main` |
 | 0.4.3 | Los correos de "pregunta al librero" enlazan a `/perfil-librero?librero={slug}`, la ruta del Front | **Desplegada** en el servidor (tags `v0.4.3` y `hito-3`) |
 | 0.4.2 | Ejemplos de error propios en cada respuesta de Swagger | Tag `v0.4.2` |
 | 0.4.1 | Envío real de correos por SMTP | Tag `v0.4.1` |
