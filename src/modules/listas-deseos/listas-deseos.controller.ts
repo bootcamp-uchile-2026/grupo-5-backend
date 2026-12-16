@@ -97,7 +97,8 @@ export class ListasDeseosController {
   @Get('usuario/:usuarioId')
   @ApiOperation({
     summary:
-      'Listas de un usuario (ruta del Hito 1: el propio, o cualquiera si es ADMIN)',
+      'Listas de un usuario (ruta del Hito 1; usar GET /listas-deseos para las propias)',
+    deprecated: true,
   })
   @ApiOkResponse({ type: [ListaDeseosResponseDto] })
   @ApiErrores(400, 401, 403)
