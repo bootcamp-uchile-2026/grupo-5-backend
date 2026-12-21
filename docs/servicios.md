@@ -49,6 +49,7 @@ Parámetros de `GET /libros` (todos opcionales y combinables):
 | Parámetro | Ejemplo | Regla |
 |---|---|---|
 | `q` | `asimov` | Busca en título, autor e ISBN. Mínimo 2 caracteres |
+| `isbn` | `9780553293357` | ISBN exacto, con o sin guiones. Si no está en el catálogo, `items` viene vacío; si no es un ISBN válido, `400` |
 | `genero` | `Fantasía` | Coincidencia exacta, sin distinguir mayúsculas |
 | `autor` | `Allende` | Coincidencia parcial |
 | `formato` | `FISICO` · `EBOOK` · `AUDIOLIBRO` | |
@@ -451,6 +452,7 @@ ni entrar con Google o Facebook. Un ADMIN no puede deshabilitar su propia cuenta
   siendo URL completas.
 - **Sesión Web sin tokens en el body.** Con el header `x-sesion: cookie` en login, registro y refresh,
   la API deja solo las cookies HttpOnly y no devuelve `accessToken`/`refreshToken` en el JSON.
+- **Buscar por ISBN:** `GET /libros?isbn=9780553293357`.
 - **Mensajes de validación en español** en `detalles`.
 - `GET /recomendaciones/usuario/{id}` ahora exige sesión (la propia cuenta o ADMIN) y está *deprecated*:
   usar `GET /recomendaciones/para-mi`.

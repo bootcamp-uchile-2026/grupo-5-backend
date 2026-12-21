@@ -182,7 +182,7 @@ Otros scripts útiles:
 | `npm run db:reset` | Borra todas las tablas, vuelve a aplicar las migraciones y carga los datos de prueba |
 | `npm run db:reset-stock` | Repone el stock de los libros de prueba y cancela los pedidos pendientes de pago |
 | `npm run test` | Pruebas unitarias (logs, variables de entorno, servicios) |
-| `npm run test:e2e` | 71 pruebas de punta a punta contra la base configurada en `.env` |
+| `npm run test:e2e` | 72 pruebas de punta a punta contra la base configurada en `.env` |
 | `npm run lint` / `npm run format` | ESLint y Prettier |
 
 ## 5. Ejecución - Producción

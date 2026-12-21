@@ -160,6 +160,18 @@ describe('LeeConNos API (e2e)', () => {
       expect(res.body.items).toHaveLength(5);
     });
 
+    it('busca por ISBN exacto, con o sin guiones', async () => {
+      for (const isbn of ['9780553293357', '978-0-553-29335-7']) {
+        const res = await http.get('/libros').query({ isbn }).expect(200);
+        expect(res.body.total).toBe(1);
+        expect(res.body.items[0].id).toBe(FUNDACION);
+      }
+      const ausente = await http.get('/libros?isbn=9780306406157').expect(200);
+      expect(ausente.body).toMatchObject({ items: [], total: 0 });
+      const invalido = await http.get('/libros?isbn=123').expect(400);
+      expect(invalido.body.error).toBe('VALIDATION_ERROR');
+    });
+
     it('busca por texto y filtra por género, precio, formato y stock', async () => {
       const texto = await http
         .get('/libros')
@@ -885,6 +897,22 @@ describe('LeeConNos API (e2e)', () => {
         libros: [FUNDACION],
       });
       expect(favoritos.body.items[0].titulo).toBe('Fundación');
+      // Lo que muestra la pantalla "Lista de deseos" de Mobile.
+      const pantalla = await http
+        .get('/listas-deseos/favoritos')
+        .set(auth())
+        .expect(200);
+      expect(pantalla.body.items).toHaveLength(1);
+      for (const campo of [
+        'id',
+        'titulo',
+        'autor',
+        'precio',
+        'precioAnterior',
+        'portadaUrl',
+        'enStock',
+      ])
+        expect(pantalla.body.items[0]).toHaveProperty(campo);
 
       const lista = await http
         .post('/listas-deseos')
