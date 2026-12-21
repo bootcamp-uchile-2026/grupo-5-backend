@@ -266,16 +266,14 @@ Campos nuevos del libro: `calificacion`, `opiniones`, `ventas`, `precioAnterior`
 | `GET /recomendaciones/destacadas` | Pública | Recomendados de los libreros para el Home |
 | `GET /recomendaciones/para-mi` | Token | Personalizadas (sin datos: los más vendidos) |
 
-### Listas de deseos y club de lectura
+### Lista de deseos y club de lectura
 
 Escribir requiere token; el dueño siempre es el usuario del token.
 
 | Método y ruta | Acceso | Qué hace |
 |---|---|---|
-| `GET`/`POST /listas-deseos` | Token | Mis listas / crear |
-| `GET /listas-deseos/favoritos` | Token | Lista "Favoritos" (se crea sola) |
-| `POST`/`DELETE /listas-deseos/favoritos/libros/:libroId` | Token | Botón corazón |
-| `GET`/`PATCH`/`DELETE /listas-deseos/:id`, `POST /:id/libros`, `DELETE /:id/libros/:libroId` | Dueño o ADMIN | Igual que en el Hito 1 |
+| `GET /listas-deseos/favoritos` | Token | Mi lista de deseos (se crea sola): `{ id, libros, items, fechaCreacion }` |
+| `POST`/`DELETE /listas-deseos/favoritos/libros/:libroId` | Token | Agregar / quitar un libro (botón corazón); devuelve la lista actualizada |
 | `GET /club-lectura`, `GET /club-lectura/:id`, `GET /:id/hilos`, `GET /hilos/:id/comentarios`, `GET /:id/progreso` | Pública | Leer |
 | `POST /club-lectura` | Token | Crear club (el creador queda unido) |
 | `POST`/`DELETE /club-lectura/:id/unirse` | Token | Unirse / salir |
@@ -305,7 +303,6 @@ Las ventas de cada libro (`ventas`) aumentan cuando se aprueba un pago.
 | `PRECIO_ANTERIOR_INVALIDO` | 422 | El precio anterior no es mayor que el precio |
 | `RESENA_NO_ENCONTRADA` / `RESENA_DUPLICADA` | 404 / 409 | Reseñas |
 | `LIBRERO_NO_ENCONTRADO` / `LIBRERO_YA_TIENE_PERFIL` | 404 / 409 | Libreros |
-| `LISTA_NO_ENCONTRADA` | 404 | Listas de deseos |
 | `CLUB_NO_ENCONTRADO` / `HILO_NO_ENCONTRADO` / `NO_ES_PARTICIPANTE` | 404 / 404 / 403 | Club de lectura |
 | `CUPON_NO_ENCONTRADO` | 404 | Código inexistente o desactivado |
 | `CUPON_VENCIDO` / `CUPON_AGOTADO` / `CUPON_MONTO_MINIMO` / `CUPON_YA_USADO` | 422 | Cupón no aplicable |
@@ -453,9 +450,12 @@ ni entrar con Google o Facebook. Un ADMIN no puede deshabilitar su propia cuenta
 - **Sesión Web sin tokens en el body.** Con el header `x-sesion: cookie` en login, registro y refresh,
   la API deja solo las cookies HttpOnly y no devuelve `accessToken`/`refreshToken` en el JSON.
 - **Buscar por ISBN:** `GET /libros?isbn=9780553293357`.
+- **Lista de deseos:** quedan solo `GET /listas-deseos/favoritos` y `POST`/`DELETE
+  /listas-deseos/favoritos/libros/{id}`. Se eliminaron las 8 rutas para manejar varias listas, que ningún
+  cliente usaba, y los campos `usuarioId`, `nombre`, `esParaRegalo` y `esFavoritos` de la respuesta.
 - **Mensajes de validación en español** en `detalles`.
 - `GET /recomendaciones/usuario/{id}` ahora exige sesión (la propia cuenta o ADMIN) y está *deprecated*:
   usar `GET /recomendaciones/para-mi`.
 - Rutas *deprecated* (siguen funcionando): `POST /resenas` y `GET /resenas/libro/{id}` →
-  `/libros/{id}/resenas`; `GET /listas-deseos/usuario/{id}` → `GET /listas-deseos`;
+  `/libros/{id}/resenas`;
   `POST /direcciones/{id}/predeterminada` → `PATCH /direcciones/{id}`.

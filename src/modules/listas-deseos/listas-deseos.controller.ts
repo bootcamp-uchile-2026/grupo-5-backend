@@ -1,17 +1,6 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Patch,
-  Post,
-} from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
 import {
   ApiBearerAuth,
-  ApiCreatedResponse,
-  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -22,149 +11,45 @@ import {
   CurrentUser,
   UsuarioAutenticado,
 } from '../auth/decorators/current-user.decorator';
-import {
-  AgregarLibroListaDto,
-  ListaDeseosResponseDto,
-} from './dto/agregar-libro-lista.dto';
-import { CreateListaDeseosDto } from './dto/create-lista-deseos.dto';
-import { UpdateListaDeseosDto } from './dto/update-lista-deseos.dto';
+import { ListaDeseosResponseDto } from './dto/lista-deseos-response.dto';
 import { ListasDeseosService } from './listas-deseos.service';
 
-@ApiTags('listas de deseos')
+@ApiTags('lista de deseos')
 @ApiBearerAuth()
-@Controller('listas-deseos')
+@Controller('listas-deseos/favoritos')
 export class ListasDeseosController {
   constructor(private readonly listas: ListasDeseosService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Mis listas de deseos' })
-  @ApiOkResponse({ type: [ListaDeseosResponseDto] })
-  @ApiErrores(401)
-  mias(
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ListaDeseosResponseDto[]> {
-    return this.listas.delUsuario(usuario.id, usuario);
-  }
-
-  @Post()
-  @ApiOperation({ summary: 'Crear una lista de deseos' })
-  @ApiCreatedResponse({ type: ListaDeseosResponseDto })
-  @ApiErrores(400, 401)
-  crear(
-    @Body() dto: CreateListaDeseosDto,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ListaDeseosResponseDto> {
-    return this.listas.crear(usuario.id, dto);
-  }
-
-  @Get('favoritos')
-  @ApiOperation({
-    summary: 'Mi lista "Favoritos" (la del botón corazón; se crea sola)',
-  })
+  @ApiOperation({ summary: 'Mi lista de deseos (se crea sola)' })
   @ApiOkResponse({ type: ListaDeseosResponseDto })
   @ApiErrores(401)
-  favoritos(
+  obtener(
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ListaDeseosResponseDto> {
-    return this.listas.favoritos(usuario.id);
+    return this.listas.obtener(usuario.id);
   }
 
-  @Post('favoritos/libros/:libroId')
+  @Post('libros/:libroId')
   @HttpCode(200)
-  @ApiOperation({
-    summary: 'Marcar un libro como favorito ("Añadir a lista de deseos")',
-  })
+  @ApiOperation({ summary: 'Agregar un libro a mi lista de deseos' })
   @ApiOkResponse({ type: ListaDeseosResponseDto })
   @ApiErrores(400, 401, [404, 'LIBRO_NO_ENCONTRADO'])
-  marcar(
+  agregar(
     @Param('libroId', UuidPipe) libroId: string,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ListaDeseosResponseDto> {
-    return this.listas.marcarFavorito(usuario.id, libroId, true);
+    return this.listas.agregar(usuario.id, libroId);
   }
 
-  @Delete('favoritos/libros/:libroId')
-  @ApiOperation({ summary: 'Quitar un libro de favoritos' })
+  @Delete('libros/:libroId')
+  @ApiOperation({ summary: 'Quitar un libro de mi lista de deseos' })
   @ApiOkResponse({ type: ListaDeseosResponseDto })
   @ApiErrores(400, 401)
-  desmarcar(
+  quitar(
     @Param('libroId', UuidPipe) libroId: string,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ListaDeseosResponseDto> {
-    return this.listas.marcarFavorito(usuario.id, libroId, false);
-  }
-
-  @Get('usuario/:usuarioId')
-  @ApiOperation({
-    summary:
-      'Listas de un usuario (ruta del Hito 1; usar GET /listas-deseos para las propias)',
-    deprecated: true,
-  })
-  @ApiOkResponse({ type: [ListaDeseosResponseDto] })
-  @ApiErrores(400, 401, 403)
-  delUsuario(
-    @Param('usuarioId', UuidPipe) usuarioId: string,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ListaDeseosResponseDto[]> {
-    return this.listas.delUsuario(usuarioId, usuario);
-  }
-
-  @Get(':id')
-  @ApiOperation({ summary: 'Obtener una lista propia' })
-  @ApiOkResponse({ type: ListaDeseosResponseDto })
-  @ApiErrores(400, 401, 403, [404, 'LISTA_NO_ENCONTRADA'])
-  obtener(
-    @Param('id', UuidPipe) id: string,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ListaDeseosResponseDto> {
-    return this.listas.obtener(id, usuario);
-  }
-
-  @Patch(':id')
-  @ApiOperation({ summary: 'Renombrar o marcar una lista como regalo' })
-  @ApiOkResponse({ type: ListaDeseosResponseDto })
-  @ApiErrores(400, 401, 403, 404)
-  actualizar(
-    @Param('id', UuidPipe) id: string,
-    @Body() dto: UpdateListaDeseosDto,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ListaDeseosResponseDto> {
-    return this.listas.actualizar(id, usuario, dto);
-  }
-
-  @Post(':id/libros')
-  @ApiOperation({ summary: 'Agregar un libro a la lista' })
-  @ApiCreatedResponse({ type: ListaDeseosResponseDto })
-  @ApiErrores(400, 401, 403, 404)
-  agregarLibro(
-    @Param('id', UuidPipe) id: string,
-    @Body() dto: AgregarLibroListaDto,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ListaDeseosResponseDto> {
-    return this.listas.agregarLibro(id, usuario, dto.libroId);
-  }
-
-  @Delete(':id/libros/:libroId')
-  @ApiOperation({ summary: 'Quitar un libro de la lista' })
-  @ApiOkResponse({ type: ListaDeseosResponseDto })
-  @ApiErrores(400, 401, 403, 404)
-  quitarLibro(
-    @Param('id', UuidPipe) id: string,
-    @Param('libroId', UuidPipe) libroId: string,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ListaDeseosResponseDto> {
-    return this.listas.quitarLibro(id, usuario, libroId);
-  }
-
-  @Delete(':id')
-  @HttpCode(204)
-  @ApiOperation({ summary: 'Eliminar una lista' })
-  @ApiNoContentResponse()
-  @ApiErrores(400, 401, 403, 404)
-  eliminar(
-    @Param('id', UuidPipe) id: string,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<void> {
-    return this.listas.eliminar(id, usuario);
+    return this.listas.quitar(usuario.id, libroId);
   }
 }

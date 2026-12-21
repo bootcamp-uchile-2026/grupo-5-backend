@@ -306,17 +306,7 @@ export class LibreroYaTienePerfilException extends AppException {
   }
 }
 
-// ---------- Listas de deseos / club de lectura ----------
-export class ListaNoEncontradaException extends AppException {
-  constructor(id: string) {
-    super(
-      'LISTA_NO_ENCONTRADA',
-      `No existe una lista de deseos con id "${id}"`,
-      HttpStatus.NOT_FOUND,
-    );
-  }
-}
-
+// ---------- Club de lectura ----------
 export class ClubNoEncontradoException extends AppException {
   constructor(id: string) {
     super(

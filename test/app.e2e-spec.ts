@@ -886,57 +886,60 @@ describe('LeeConNos API (e2e)', () => {
   describe('Hito 3: listas de deseos y club de lectura', () => {
     const CLUB = 'eeeeeeee-0000-4000-8000-000000000001';
 
-    it('listas de deseos persistentes y privadas', async () => {
-      await http.get('/listas-deseos').expect(401);
-      const favoritos = await http
-        .post(`/listas-deseos/favoritos/libros/${FUNDACION}`)
-        .set(auth())
-        .expect(200);
-      expect(favoritos.body).toMatchObject({
-        esFavoritos: true,
-        libros: [FUNDACION],
-      });
-      expect(favoritos.body.items[0].titulo).toBe('Fundación');
+    it('lista de deseos: agregar, obtener y quitar', async () => {
+      const ruta = '/listas-deseos/favoritos';
+      await http.get(ruta).expect(401);
+      // Agregar dos veces el mismo libro no lo duplica.
+      for (let i = 0; i < 2; i++) {
+        const res = await http
+          .post(`${ruta}/libros/${FUNDACION}`)
+          .set(auth())
+          .expect(200);
+        expect(res.body.libros).toEqual([FUNDACION]);
+      }
+
       // Lo que muestra la pantalla "Lista de deseos" de Mobile.
-      const pantalla = await http
-        .get('/listas-deseos/favoritos')
-        .set(auth())
-        .expect(200);
-      expect(pantalla.body.items).toHaveLength(1);
+      const lista = await http.get(ruta).set(auth()).expect(200);
+      expect(Object.keys(lista.body as object).sort()).toEqual([
+        'fechaCreacion',
+        'id',
+        'items',
+        'libros',
+      ]);
+      expect(lista.body.items).toHaveLength(1);
+      expect(lista.body.items[0].titulo).toBe('Fundación');
       for (const campo of [
         'id',
-        'titulo',
         'autor',
         'precio',
         'precioAnterior',
         'portadaUrl',
         'enStock',
       ])
-        expect(pantalla.body.items[0]).toHaveProperty(campo);
+        expect(lista.body.items[0]).toHaveProperty(campo);
 
-      const lista = await http
-        .post('/listas-deseos')
-        .set(auth())
-        .send({ nombre: 'Regalos', esParaRegalo: true })
-        .expect(201);
-      await http
-        .post(`/listas-deseos/${lista.body.id}/libros`)
-        .send({ libroId: FUNDACION })
-        .set(auth())
-        .expect(201);
-      expect((await http.get('/listas-deseos').set(auth())).body).toHaveLength(
-        2,
-      );
-
+      // Cada cuenta ve solo la suya.
       const otro = await login('cliente@leeconnos.cl');
-      await http
-        .get(`/listas-deseos/${lista.body.id}`)
+      const ajena = await http
+        .get(ruta)
         .set({ Authorization: `Bearer ${otro}` })
-        .expect(403);
-      await http
-        .delete(`/listas-deseos/favoritos/libros/${FUNDACION}`)
+        .expect(200);
+      expect(ajena.body.id).not.toBe(lista.body.id);
+
+      const vacia = await http
+        .delete(`${ruta}/libros/${FUNDACION}`)
         .set(auth())
         .expect(200);
+      expect(vacia.body).toMatchObject({ libros: [], items: [] });
+    });
+
+    it('las rutas de varias listas del Hito 1 ya no existen', async () => {
+      await http.get('/listas-deseos').set(auth()).expect(404);
+      await http
+        .post('/listas-deseos')
+        .set(auth())
+        .send({ nombre: 'Regalos' })
+        .expect(404);
     });
 
     it('club de lectura: leer es público; participar requiere unirse', async () => {
