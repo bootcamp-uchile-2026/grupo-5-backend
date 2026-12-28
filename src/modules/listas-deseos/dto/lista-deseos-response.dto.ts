@@ -1,35 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID } from 'class-validator';
 import { LibroResumenDto } from '../../libros/dto/libro-response.dto';
 import { ListaDeseos } from '../entities/lista-deseos.entity';
-
-export class AgregarLibroListaDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  libroId: string;
-}
 
 export class ListaDeseosResponseDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  @ApiProperty({ format: 'uuid' })
-  usuarioId: string;
-
-  @ApiProperty({ example: 'Regalos' })
-  nombre: string;
-
-  @ApiProperty()
-  esParaRegalo: boolean;
-
-  @ApiProperty({
-    description: 'true en la lista "Favoritos" del botón corazón',
-  })
-  esFavoritos: boolean;
-
   @ApiProperty({
     type: [String],
-    description: 'Ids de los libros (formato del Hito 1)',
+    description: 'Ids de los libros, para pintar el botón corazón',
   })
   libros: string[];
 
@@ -51,10 +30,6 @@ export class ListaDeseosResponseDto {
       .map((l) => l.libroId);
     return {
       id: lista.id,
-      usuarioId: lista.usuarioId,
-      nombre: lista.nombre,
-      esParaRegalo: lista.esParaRegalo,
-      esFavoritos: lista.esFavoritos,
       libros: ids,
       items: ids.flatMap((id) => {
         const libro = resumenes.get(id);

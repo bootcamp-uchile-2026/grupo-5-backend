@@ -1,12 +1,12 @@
-# Servicios de la API · Hito 3
+# Servicios de la API · Entrega final (0.5.0)
 
 La fuente oficial y siempre actualizada es Swagger (`/docs`). Este documento resume qué hay, en qué estado
 está cada servicio y qué cambió respecto de los hitos anteriores, para coordinar con Web y Mobile.
 
 > **Novedades del Hito 3:** ver la [sección 6](#6-novedades-del-hito-3), el cierre (cookies, imágenes,
 > direcciones, preguntas al librero) en la [sección 7](#7-cierre-del-hito-3-versión-040) y la guía para el Front en
-> [`hito3-backend.md`](./hito3-backend.md). Reseñas, listas de deseos, libreros y club de lectura ya no
-> están en memoria (la sección 3 queda como referencia histórica).
+> [`hito3-backend.md`](./hito3-backend.md). Los cambios de la entrega final están en la
+> [sección 8](#8-entrega-final-versión-050).
 
 **Autenticación.** Toda ruta exige sesión salvo las marcadas como *Pública*. La sesión se obtiene en
 `POST /auth/login` o `POST /auth/registro` y dura `JWT_EXPIRES_IN` (2 h por defecto). Hay dos formas de enviarla:
@@ -49,6 +49,7 @@ Parámetros de `GET /libros` (todos opcionales y combinables):
 | Parámetro | Ejemplo | Regla |
 |---|---|---|
 | `q` | `asimov` | Busca en título, autor e ISBN. Mínimo 2 caracteres |
+| `isbn` | `9780553293357` | ISBN exacto, con o sin guiones. Si no está en el catálogo, `items` viene vacío; si no es un ISBN válido, `400` |
 | `genero` | `Fantasía` | Coincidencia exacta, sin distinguir mayúsculas |
 | `autor` | `Allende` | Coincidencia parcial |
 | `formato` | `FISICO` · `EBOOK` · `AUDIOLIBRO` | |
@@ -152,13 +153,10 @@ y `estadoActual` con el último cumplido.
 
 Para la demo, con el valor por defecto un despacho llega a `ENTREGADO` 4 minutos después de pagar.
 
-## 3. En memoria, contrato congelado
+## 3. Persistencia
 
-Reseñas (`/resenas`), listas de deseos (`/listas-deseos`), libreros (`/libreros`) y club de lectura
-(`/club-lectura`) son **el mismo código del Hito 1, sin cambios** en rutas, DTO ni respuestas. Lo único agregado
-es `@Public()` en sus controllers, para que sigan funcionando sin token. Guardan los datos en memoria:
-**se pierden al reiniciar la API**. No validan contra la base que los `usuarioId` o `libroId` existan.
-Su paso a PostgreSQL y a rutas con token queda para el Hito 3.
+Todos los módulos guardan sus datos en PostgreSQL; ninguno usa memoria. Las rutas antiguas que
+duplican a otras aparecen como *deprecated* en Swagger, con la ruta que las reemplaza.
 
 ## 4. Códigos de error
 
@@ -166,11 +164,16 @@ Todos responden con `ErrorResponseDto`: `{ statusCode, error, message, detalles?
 
 | HTTP | `error` | Cuándo |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Body o query inválidos; `detalles` trae un mensaje por campo |
+| 400 | `VALIDATION_ERROR` | Body o query inválidos; `detalles` trae un mensaje por campo, en español |
+| 400 | `JSON_INVALIDO` | El body no es un JSON bien formado |
+| 400 | `DATOS_INVALIDOS` · `REFERENCIA_INEXISTENTE` · `FECHAS_CLUB_INVALIDAS` | Un valor no cumple una regla de la base o apunta a un registro que no existe |
 | 400 | `ID_INVALIDO` | Un id de la ruta no es UUID |
 | 401 | `TOKEN_REQUERIDO` · `TOKEN_INVALIDO` · `CREDENCIALES_INVALIDAS` | |
 | 402 | `PAGO_RECHAZADO` | El motivo viene en `detalles[0]` |
 | 403 | `PERMISO_DENEGADO` | Rol insuficiente o recurso de otro usuario |
+| 403 | `USUARIO_DESHABILITADO` | Un ADMIN deshabilitó la cuenta |
+| 429 | `DEMASIADAS_SOLICITUDES` | Demasiados intentos en login, registro, recuperación, preguntas o newsletter |
+| 503 | `BASE_DE_DATOS_NO_DISPONIBLE` | `GET /health` cuando la base no responde |
 | 404 | `LIBRO_NO_ENCONTRADO` · `USUARIO_NO_ENCONTRADO` · `PEDIDO_NO_ENCONTRADO` · `ITEM_NO_ESTA_EN_CARRITO` · `ISBN_NO_ENCONTRADO` · `RECURSO_NO_ENCONTRADO` · `RUTA_NO_ENCONTRADA` | |
 | 409 | `EMAIL_YA_REGISTRADO` · `ISBN_DUPLICADO` · `STOCK_INSUFICIENTE` · `CARRITO_VACIO` · `ESTADO_PEDIDO_INVALIDO` · `SEGUIMIENTO_NO_DISPONIBLE` · `RECURSO_EN_USO` | |
 | 422 | `ENVIO_SIN_COBERTURA` | |
@@ -263,16 +266,14 @@ Campos nuevos del libro: `calificacion`, `opiniones`, `ventas`, `precioAnterior`
 | `GET /recomendaciones/destacadas` | Pública | Recomendados de los libreros para el Home |
 | `GET /recomendaciones/para-mi` | Token | Personalizadas (sin datos: los más vendidos) |
 
-### Listas de deseos y club de lectura
+### Lista de deseos y club de lectura
 
 Escribir requiere token; el dueño siempre es el usuario del token.
 
 | Método y ruta | Acceso | Qué hace |
 |---|---|---|
-| `GET`/`POST /listas-deseos` | Token | Mis listas / crear |
-| `GET /listas-deseos/favoritos` | Token | Lista "Favoritos" (se crea sola) |
-| `POST`/`DELETE /listas-deseos/favoritos/libros/:libroId` | Token | Botón corazón |
-| `GET`/`PATCH`/`DELETE /listas-deseos/:id`, `POST /:id/libros`, `DELETE /:id/libros/:libroId` | Dueño o ADMIN | Igual que en el Hito 1 |
+| `GET /listas-deseos/favoritos` | Token | Mi lista de deseos (se crea sola): `{ id, libros, items, fechaCreacion }` |
+| `POST`/`DELETE /listas-deseos/favoritos/libros/:libroId` | Token | Agregar / quitar un libro (botón corazón); devuelve la lista actualizada |
 | `GET /club-lectura`, `GET /club-lectura/:id`, `GET /:id/hilos`, `GET /hilos/:id/comentarios`, `GET /:id/progreso` | Pública | Leer |
 | `POST /club-lectura` | Token | Crear club (el creador queda unido) |
 | `POST`/`DELETE /club-lectura/:id/unirse` | Token | Unirse / salir |
@@ -302,7 +303,6 @@ Las ventas de cada libro (`ventas`) aumentan cuando se aprueba un pago.
 | `PRECIO_ANTERIOR_INVALIDO` | 422 | El precio anterior no es mayor que el precio |
 | `RESENA_NO_ENCONTRADA` / `RESENA_DUPLICADA` | 404 / 409 | Reseñas |
 | `LIBRERO_NO_ENCONTRADO` / `LIBRERO_YA_TIENE_PERFIL` | 404 / 409 | Libreros |
-| `LISTA_NO_ENCONTRADA` | 404 | Listas de deseos |
 | `CLUB_NO_ENCONTRADO` / `HILO_NO_ENCONTRADO` / `NO_ES_PARTICIPANTE` | 404 / 404 / 403 | Club de lectura |
 | `CUPON_NO_ENCONTRADO` | 404 | Código inexistente o desactivado |
 | `CUPON_VENCIDO` / `CUPON_AGOTADO` / `CUPON_MONTO_MINIMO` / `CUPON_YA_USADO` | 422 | Cupón no aplicable |
@@ -406,3 +406,56 @@ Sin `SMTP_HOST`, siguen quedando solo en el log. Configuración en `despliegue.m
 | `LIMITE_DIRECCIONES` | 409 | Ya tiene 10 direcciones guardadas |
 | `DIRECCION_AMBIGUA` | 400 | Se enviaron `direccion` y `direccionId` |
 | `PREGUNTA_NO_ENCONTRADA` | 404 | La pregunta no existe para ese librero |
+
+## 8. Entrega final (versión 0.5.0)
+
+### Gestión de usuarios (HU13)
+
+| Método y ruta | Acceso | Qué hace |
+|---|---|---|
+| `GET /usuarios` | ADMIN | Lista las cuentas; cada una trae `activo` |
+| `GET /usuarios/{id}` | La propia o ADMIN | Consulta una cuenta |
+| `PATCH /usuarios/{id}` | La propia o ADMIN | Modifica nombre, apellido, géneros o avatar (ya no la contraseña) |
+| `PUT /usuarios/me/password` | La propia | `{ passwordActual, passwordNueva }`; cierra las demás sesiones |
+| `PATCH /usuarios/{id}/estado` | ADMIN | `{ "activo": false }` deshabilita la cuenta y cierra sus sesiones; `true` la habilita |
+| `DELETE /usuarios/{id}` | La propia o ADMIN | Elimina la cuenta (409 si tiene pedidos) |
+
+Una cuenta deshabilitada conserva sus pedidos y reseñas, pero no puede iniciar sesión, renovar la sesión
+ni entrar con Google o Facebook. Un ADMIN no puede deshabilitar su propia cuenta.
+
+### Seguridad y trazabilidad
+
+- Registro, login, verificación de correo, recuperación de contraseña y acceso social: máximo
+  `THROTTLE_AUTH_LIMITE` peticiones por minuto y por IP (10 por defecto).
+- Todas las respuestas traen headers de seguridad (Helmet) y el header `x-request-id`.
+- Logs en archivos con rotación diaria y sin datos sensibles: [`logging.md`](./logging.md).
+- Medidas de seguridad: [`seguridad.md`](./seguridad.md).
+
+### Códigos de error nuevos
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `USUARIO_DESHABILITADO` | 403 | La cuenta fue deshabilitada por un ADMIN (login, refresh o acceso social) |
+| `DEMASIADAS_SOLICITUDES` | 429 | Se superó el límite de intentos por minuto en una ruta de autenticación |
+| `JSON_INVALIDO` | 400 | El body no es un JSON bien formado (antes respondía 400 genérico sin `requestId`) |
+| `DATOS_INVALIDOS` · `REFERENCIA_INEXISTENTE` | 400 | Un valor viola una regla de la base o apunta a un registro inexistente (antes 500) |
+| `FECHAS_CLUB_INVALIDAS` | 400 | Al crear un club, `fechaFin` es anterior a `fechaInicio` (antes 500) |
+| `BASE_DE_DATOS_NO_DISPONIBLE` | 503 | `GET /health` cuando la base no responde |
+
+### Cambios para Web y Mobile
+
+- **Imágenes con ruta relativa.** `url` de `POST /imagenes` y las portadas subidas vienen como
+  `/uploads/<archivo>`: hay que anteponer la URL base de la API. Las portadas de Open Library siguen
+  siendo URL completas.
+- **Sesión Web sin tokens en el body.** Con el header `x-sesion: cookie` en login, registro y refresh,
+  la API deja solo las cookies HttpOnly y no devuelve `accessToken`/`refreshToken` en el JSON.
+- **Buscar por ISBN:** `GET /libros?isbn=9780553293357`.
+- **Lista de deseos:** quedan solo `GET /listas-deseos/favoritos` y `POST`/`DELETE
+  /listas-deseos/favoritos/libros/{id}`. Se eliminaron las 8 rutas para manejar varias listas, que ningún
+  cliente usaba, y los campos `usuarioId`, `nombre`, `esParaRegalo` y `esFavoritos` de la respuesta.
+- **Mensajes de validación en español** en `detalles`.
+- `GET /recomendaciones/usuario/{id}` ahora exige sesión (la propia cuenta o ADMIN) y está *deprecated*:
+  usar `GET /recomendaciones/para-mi`.
+- Rutas *deprecated* (siguen funcionando): `POST /resenas` y `GET /resenas/libro/{id}` →
+  `/libros/{id}/resenas`;
+  `POST /direcciones/{id}/predeterminada` → `PATCH /direcciones/{id}`.

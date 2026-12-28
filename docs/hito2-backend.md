@@ -45,7 +45,7 @@ Reseñas, listas de deseos, libreros y club de lectura no cambian: es el mismo c
 | Contenedor de base de datos | Servicio `db` en `docker-compose.yml` | **Falta levantarlo en el servidor** |
 | Aplicación desplegada en la nube | Pasos en `docs/despliegue.md` | **Pendiente** |
 | Revisar contratos con Frontend y Mobile | Cambios listados en `docs/servicios.md` §5 | **Pendiente (reunión)** |
-| Backlog actualizado | `docs/backlog-backend-leeconnos-hito2.xlsx` (88 tareas) | Falta pasarlo al tablero y asignar responsables |
+| Backlog actualizado | Tablero de GitHub Projects del equipo (el Excel inicial se retiró del repositorio) | — |
 
 ## Cómo se verificó
 

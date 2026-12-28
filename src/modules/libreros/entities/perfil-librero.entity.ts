@@ -2,11 +2,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Unique,
 } from 'typeorm';
 import { Libro } from '../../libros/entities/libro.entity';
+import { Usuario } from '../../usuarios/entities/usuario.entity';
 
 /** Uno de los cinco libros indispensables del perfil (puede no estar en el catálogo). */
 export interface LibroIndispensable {
@@ -17,6 +20,9 @@ export interface LibroIndispensable {
 
 /** Perfil editorial de un librero: su voz propia dentro de la tienda. */
 @Entity('libreros')
+@Unique('libreros_slug_key', ['slug'])
+// Un usuario LIBRERO tiene a lo más un perfil.
+@Unique('libreros_usuario_id_key', ['usuarioId'])
 export class Librero {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -24,14 +30,21 @@ export class Librero {
   @Column({ name: 'usuario_id', type: 'uuid', nullable: true })
   usuarioId: string | null;
 
+  @ManyToOne(() => Usuario, { onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'usuario_id',
+    foreignKeyConstraintName: 'libreros_usuario_id_fkey',
+  })
+  usuario?: Usuario | null;
+
   /** Id legible para la URL, p. ej. "gregorio-samsa". */
-  @Column({ unique: true })
+  @Column({ type: 'varchar', length: 80 })
   slug: string;
 
-  @Column()
+  @Column({ type: 'varchar', length: 120 })
   nombre: string;
 
-  @Column({ name: 'nombre_corto' })
+  @Column({ name: 'nombre_corto', type: 'varchar', length: 60 })
   nombreCorto: string;
 
   @Column({ type: 'text', nullable: true })
@@ -68,6 +81,12 @@ export class Librero {
 
 /** Libro del catálogo recomendado por un librero, con su nota personal. */
 @Entity('recomendaciones_librero')
+// Un librero recomienda cada libro una sola vez.
+@Unique('recomendaciones_librero_librero_id_libro_id_key', [
+  'libreroId',
+  'libroId',
+])
+@Index('idx_recomendaciones_libro', ['libroId'])
 export class RecomendacionLibrero {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -76,14 +95,20 @@ export class RecomendacionLibrero {
   libreroId: string;
 
   @ManyToOne(() => Librero, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'librero_id' })
+  @JoinColumn({
+    name: 'librero_id',
+    foreignKeyConstraintName: 'recomendaciones_librero_librero_id_fkey',
+  })
   librero: Librero;
 
   @Column({ name: 'libro_id', type: 'uuid' })
   libroId: string;
 
   @ManyToOne(() => Libro, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'libro_id' })
+  @JoinColumn({
+    name: 'libro_id',
+    foreignKeyConstraintName: 'recomendaciones_librero_libro_id_fkey',
+  })
   libro: Libro;
 
   @Column({ type: 'text' })
@@ -101,6 +126,7 @@ export class RecomendacionLibrero {
 }
 
 @Entity('colecciones')
+@Index('idx_colecciones_librero', ['libreroId', 'publicadaEn'])
 export class Coleccion {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -108,13 +134,24 @@ export class Coleccion {
   @Column({ name: 'librero_id', type: 'uuid' })
   libreroId: string;
 
-  @Column()
+  @ManyToOne(() => Librero, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'librero_id',
+    foreignKeyConstraintName: 'colecciones_librero_id_fkey',
+  })
+  librero?: Librero;
+
+  @Column({ type: 'varchar', length: 150 })
   titulo: string;
 
   @Column({ type: 'text', nullable: true })
   descripcion: string | null;
 
-  @Column({ name: 'publicada_en', type: 'date' })
+  @Column({
+    name: 'publicada_en',
+    type: 'date',
+    default: () => 'CURRENT_DATE',
+  })
   publicadaEn: string;
 
   @Column('uuid', { array: true, default: () => "'{}'" })

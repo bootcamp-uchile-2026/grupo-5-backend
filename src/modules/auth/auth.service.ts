@@ -6,6 +6,7 @@ import {
   CredencialesInvalidasException,
   TokenInvalidoException,
   TokenRequeridoException,
+  UsuarioDeshabilitadoException,
 } from '../../common/exceptions/app.exceptions';
 import { CreateUsuarioDto } from '../usuarios/dto/create-usuario.dto';
 import { UsuarioResponseDto } from '../usuarios/dto/usuario-response.dto';
@@ -102,7 +103,13 @@ export class AuthService {
     return this.emitir(await this.usuarios.obtenerOCrearSocial(perfil));
   }
 
+  /**
+   * Emite los tokens de sesión. Es el único punto por donde pasan el login, el
+   * registro, el refresh y el acceso con Google o Facebook, así que aquí se
+   * bloquean las cuentas deshabilitadas.
+   */
   private async emitir(usuario: Usuario): Promise<AuthResponseDto> {
+    if (usuario.activo === false) throw new UsuarioDeshabilitadoException();
     const claims = { sub: usuario.id, email: usuario.email, rol: usuario.rol };
     const expiresIn = this.config.get<string>('JWT_EXPIRES_IN', '2h');
     const refreshExpiresIn = this.config.get<string>(

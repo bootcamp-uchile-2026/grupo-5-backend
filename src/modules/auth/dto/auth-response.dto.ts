@@ -2,11 +2,11 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UsuarioResponseDto } from '../../usuarios/dto/usuario-response.dto';
 
 export class AuthResponseDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     description:
-      'JWT firmado. Se envía en el header Authorization: Bearer <token>',
+      'JWT firmado. Se envía en el header Authorization: Bearer <token>. No viene cuando la sesión es por cookie (header x-sesion: cookie, o refresh con la cookie)',
   })
-  accessToken: string;
+  accessToken?: string;
 
   @ApiProperty({ example: 'Bearer' })
   tokenType: string;
@@ -17,11 +17,11 @@ export class AuthResponseDto {
   })
   expiresIn: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     description:
-      'Token para pedir un accessToken nuevo con POST /auth/refresh sin volver a iniciar sesión',
+      'Token para pedir un accessToken nuevo con POST /auth/refresh sin volver a iniciar sesión. No viene cuando la sesión es por cookie',
   })
-  refreshToken: string;
+  refreshToken?: string;
 
   @ApiProperty({
     example: '7d',

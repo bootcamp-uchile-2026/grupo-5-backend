@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { RecursoNoEncontradoException } from '../../common/exceptions/app.exceptions';
 import { MailService } from '../mail/mail.service';
 import { SuscripcionNewsletter } from './entities/suscripcion-newsletter.entity';
@@ -18,16 +18,36 @@ export class NewsletterService {
     email: string,
     usuarioId: string | null = null,
   ): Promise<SuscripcionNewsletter> {
-    const existente = await this.repo.findOneBy({ email });
+    const { suscripcion, nueva } = await this.registrar(
+      this.repo.manager,
+      email,
+      usuarioId,
+    );
+    if (nueva) await this.avisar(suscripcion);
+    return suscripcion;
+  }
+
+  /**
+   * Deja la suscripción activa usando `tx` (puede ser parte de otra
+   * transacción, como el registro). No envía el correo: eso lo hace avisar(),
+   * después de confirmar la transacción.
+   */
+  async registrar(
+    tx: EntityManager,
+    email: string,
+    usuarioId: string | null = null,
+  ): Promise<{ suscripcion: SuscripcionNewsletter; nueva: boolean }> {
+    const existente = await tx.findOneBy(SuscripcionNewsletter, { email });
     if (existente?.activa) {
       if (usuarioId && !existente.usuarioId) {
-        await this.repo.update({ email }, { usuarioId });
+        await tx.update(SuscripcionNewsletter, { email }, { usuarioId });
         existente.usuarioId = usuarioId;
       }
-      return existente;
+      return { suscripcion: existente, nueva: false };
     }
     if (existente) {
-      await this.repo.update(
+      await tx.update(
+        SuscripcionNewsletter,
         { email },
         {
           activa: true,
@@ -36,9 +56,21 @@ export class NewsletterService {
         },
       );
     } else {
-      await this.repo.insert({ email, activa: true, usuarioId });
+      await tx.insert(SuscripcionNewsletter, {
+        email,
+        activa: true,
+        usuarioId,
+      });
     }
-    const suscripcion = await this.repo.findOneByOrFail({ email });
+    return {
+      suscripcion: await tx.findOneByOrFail(SuscripcionNewsletter, { email }),
+      nueva: true,
+    };
+  }
+
+  /** Correo de bienvenida con el enlace para darse de baja. */
+  async avisar(suscripcion: SuscripcionNewsletter): Promise<void> {
+    const email = suscripcion.email;
     await this.mail.enviar({
       para: email,
       asunto: 'Te suscribiste a las novedades de LeeConNos',
@@ -48,7 +80,6 @@ export class NewsletterService {
         `/newsletter/baja?token=${suscripcion.tokenBaja}`,
       ),
     });
-    return suscripcion;
   }
 
   async darDeBajaPorToken(token: string): Promise<SuscripcionNewsletter> {

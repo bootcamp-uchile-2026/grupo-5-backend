@@ -51,6 +51,12 @@ export class UsuarioResponseDto {
   })
   creadoEn: Date;
 
+  @ApiProperty({
+    example: true,
+    description: 'false si un ADMIN deshabilitó la cuenta',
+  })
+  activo: boolean;
+
   static desde(u: Usuario): UsuarioResponseDto {
     return {
       id: u.id,
@@ -63,6 +69,7 @@ export class UsuarioResponseDto {
       avatarUrl: u.avatarUrl ?? null,
       recibirNovedades: u.recibirNovedades ?? false,
       emailVerificado: u.emailVerificado ?? false,
+      activo: u.activo ?? true,
       proveedorAuth: u.proveedorAuth ?? ProveedorAuth.LOCAL,
       tieneContrasena: Boolean(u.passwordHash),
       fechaRegistro: u.creadoEn,

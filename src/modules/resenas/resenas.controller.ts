@@ -91,7 +91,9 @@ export class ResenasController {
   @Post()
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Crear una reseña (equivale a POST /libros/:id/resenas)',
+    summary:
+      'Crear una reseña (ruta del Hito 1; usar POST /libros/:id/resenas)',
+    deprecated: true,
   })
   @ApiCreatedResponse({ type: ResenaResponseDto })
   @ApiErrores(...ERRORES_CREAR)
@@ -126,7 +128,8 @@ export class ResenasController {
   @Get('libro/:libroId')
   @ApiOperation({
     summary:
-      'Reseñas de un libro (ruta del Hito 1; preferir GET /libros/:id/resenas)',
+      'Reseñas de un libro (ruta del Hito 1; usar GET /libros/:id/resenas, que pagina)',
+    deprecated: true,
   })
   @ApiOkResponse({ type: [ResenaResponseDto] })
   @ApiErrores(400, 404)

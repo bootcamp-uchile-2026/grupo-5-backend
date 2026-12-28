@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryColumn,
@@ -12,6 +14,7 @@ import { Libro } from '../../libros/entities/libro.entity';
 import { Usuario } from '../../usuarios/entities/usuario.entity';
 
 @Entity('clubes_lectura')
+@Check('clubes_lectura_check', 'fecha_fin IS NULL OR fecha_fin >= fecha_inicio')
 export class ClubLectura {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -20,13 +23,23 @@ export class ClubLectura {
   libroId: string;
 
   @ManyToOne(() => Libro)
-  @JoinColumn({ name: 'libro_id' })
+  @JoinColumn({
+    name: 'libro_id',
+    foreignKeyConstraintName: 'clubes_lectura_libro_id_fkey',
+  })
   libro: Libro;
 
   @Column({ name: 'creador_id', type: 'uuid', nullable: true })
   creadorId: string | null;
 
-  @Column()
+  @ManyToOne(() => Usuario, { onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'creador_id',
+    foreignKeyConstraintName: 'clubes_lectura_creador_id_fkey',
+  })
+  creador?: Usuario | null;
+
+  @Column({ type: 'varchar', length: 150 })
   titulo: string;
 
   @Column({ type: 'text', nullable: true })
@@ -44,15 +57,30 @@ export class ClubLectura {
 
 /** Participante de un club y su progreso de lectura. */
 @Entity('club_participantes')
+@Check('club_participantes_pagina_actual_check', 'pagina_actual >= 0')
+@Check(
+  'club_participantes_porcentaje_check',
+  'porcentaje >= 0 AND porcentaje <= 100',
+)
 export class ClubParticipante {
   @PrimaryColumn({ name: 'club_id', type: 'uuid' })
   clubId: string;
+
+  @ManyToOne(() => ClubLectura, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'club_id',
+    foreignKeyConstraintName: 'club_participantes_club_id_fkey',
+  })
+  club?: ClubLectura;
 
   @PrimaryColumn({ name: 'usuario_id', type: 'uuid' })
   usuarioId: string;
 
   @ManyToOne(() => Usuario, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'usuario_id' })
+  @JoinColumn({
+    name: 'usuario_id',
+    foreignKeyConstraintName: 'club_participantes_usuario_id_fkey',
+  })
   usuario: Usuario;
 
   @Column({ name: 'pagina_actual', type: 'int', default: 0 })
@@ -70,6 +98,7 @@ export class ClubParticipante {
 }
 
 @Entity('club_hilos')
+@Index('idx_club_hilos_club', ['clubLecturaId', 'fechaCreacion'])
 export class HiloDiscusion {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -77,14 +106,24 @@ export class HiloDiscusion {
   @Column({ name: 'club_id', type: 'uuid' })
   clubLecturaId: string;
 
+  @ManyToOne(() => ClubLectura, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'club_id',
+    foreignKeyConstraintName: 'club_hilos_club_id_fkey',
+  })
+  club?: ClubLectura;
+
   @Column({ name: 'usuario_id', type: 'uuid' })
   usuarioId: string;
 
   @ManyToOne(() => Usuario, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'usuario_id' })
+  @JoinColumn({
+    name: 'usuario_id',
+    foreignKeyConstraintName: 'club_hilos_usuario_id_fkey',
+  })
   usuario: Usuario;
 
-  @Column()
+  @Column({ type: 'varchar', length: 150 })
   titulo: string;
 
   @Column({ type: 'text' })
@@ -95,6 +134,7 @@ export class HiloDiscusion {
 }
 
 @Entity('club_comentarios')
+@Index('idx_club_comentarios_hilo', ['hiloId', 'fechaCreacion'])
 export class ComentarioHilo {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -102,11 +142,21 @@ export class ComentarioHilo {
   @Column({ name: 'hilo_id', type: 'uuid' })
   hiloId: string;
 
+  @ManyToOne(() => HiloDiscusion, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'hilo_id',
+    foreignKeyConstraintName: 'club_comentarios_hilo_id_fkey',
+  })
+  hilo?: HiloDiscusion;
+
   @Column({ name: 'usuario_id', type: 'uuid' })
   usuarioId: string;
 
   @ManyToOne(() => Usuario, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'usuario_id' })
+  @JoinColumn({
+    name: 'usuario_id',
+    foreignKeyConstraintName: 'club_comentarios_usuario_id_fkey',
+  })
   usuario: Usuario;
 
   @Column({ type: 'text' })

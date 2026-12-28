@@ -13,6 +13,7 @@ import {
   CurrentUser,
   UsuarioAutenticado,
 } from '../auth/decorators/current-user.decorator';
+import { LimiteIntentos } from '../auth/decorators/limite-intentos.decorator';
 import { AuthOpcional } from '../auth/decorators/public.decorator';
 import {
   CrearPreguntaLibreroDto,
@@ -35,13 +36,14 @@ export class PreguntasLibreroController {
   constructor(private readonly preguntas: PreguntasLibreroService) {}
 
   @AuthOpcional()
+  @LimiteIntentos()
   @Post()
   @PARAM_ID
   @ApiOperation({
     summary: 'Enviar una pregunta al librero ("¿No sabes qué leer?")',
     description:
       'No requiere sesión. Si viene token, la pregunta queda asociada a la cuenta. ' +
-      'El librero recibe un aviso por correo (dummy: queda en el log).',
+      'El librero recibe un aviso por correo. Máximo THROTTLE_AUTH_LIMITE preguntas por minuto y por IP.',
   })
   @ApiCreatedResponse({ type: PreguntaEnviadaDto })
   @ApiErrores(400, [404, 'LIBRERO_NO_ENCONTRADO'])

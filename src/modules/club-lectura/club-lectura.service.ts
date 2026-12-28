@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import {
   ClubNoEncontradoException,
+  FechasClubInvalidasException,
   HiloNoEncontradoException,
   NoEsParticipanteException,
   PermisoDenegadoException,
@@ -51,19 +52,32 @@ export class ClubLecturaService {
     creador: UsuarioAutenticado,
     dto: CreateClubLecturaDto,
   ): Promise<ClubResponseDto> {
+    // Las fechas llegan como AAAA-MM-DD, así que se comparan como texto.
+    if (
+      dto.fechaFin &&
+      dto.fechaFin.slice(0, 10) < dto.fechaInicio.slice(0, 10)
+    )
+      throw new FechasClubInvalidasException();
     await this.libros.obtener(dto.libroId);
-    const club = await this.clubes.save(
-      this.clubes.create({
-        libroId: dto.libroId,
-        creadorId: creador.id,
-        titulo: dto.titulo,
-        descripcion: dto.descripcion ?? null,
-        fechaInicio: dto.fechaInicio,
-        fechaFin: dto.fechaFin ?? null,
-      }),
-    );
-    await this.participantes.insert({ clubId: club.id, usuarioId: creador.id });
-    return this.obtenerClub(club.id);
+    // El club y su primer participante (el creador) se crean juntos o ninguno.
+    const clubId = await this.clubes.manager.transaction(async (tx) => {
+      const club = await tx.save(
+        tx.create(ClubLectura, {
+          libroId: dto.libroId,
+          creadorId: creador.id,
+          titulo: dto.titulo,
+          descripcion: dto.descripcion ?? null,
+          fechaInicio: dto.fechaInicio,
+          fechaFin: dto.fechaFin ?? null,
+        }),
+      );
+      await tx.insert(ClubParticipante, {
+        clubId: club.id,
+        usuarioId: creador.id,
+      });
+      return club.id;
+    });
+    return this.obtenerClub(clubId);
   }
 
   async listarClubes(): Promise<ClubResponseDto[]> {
@@ -190,10 +204,13 @@ export class ClubLecturaService {
   ): Promise<ProgresoResponseDto> {
     this.exigirMismoUsuario(usuarioId, actual);
     await this.exigirParticipante(clubId, { ...actual, id: usuarioId });
-    await this.participantes.update(
+    const { affected } = await this.participantes.update(
       { clubId, usuarioId },
       { paginaActual: dto.paginaActual, porcentaje: dto.porcentaje },
     );
+    // Un ADMIN pasa exigirParticipante, pero el usuario indicado puede no ser
+    // participante del club: entonces no se actualizó ninguna fila.
+    if (!affected) throw new NoEsParticipanteException();
     return ProgresoResponseDto.desde(
       await this.participantes.findOneOrFail({
         where: { clubId, usuarioId },

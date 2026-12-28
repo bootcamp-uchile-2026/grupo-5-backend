@@ -29,6 +29,23 @@
 
 El registro público solo crea cuentas CLIENTE: enviar `rol: "ADMIN"` responde `403`.
 
+## Gestión de cuentas (ADMIN)
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /usuarios` | Lista las cuentas, con su `rol` y `activo` |
+| `PATCH /usuarios/{id}/estado` | `{ "activo": false }` deshabilita la cuenta; `true` la vuelve a habilitar |
+| `DELETE /usuarios/{id}` | Elimina la cuenta (409 si tiene pedidos) |
+
+Una cuenta deshabilitada conserva sus pedidos y reseñas, pero no puede iniciar sesión, renovar la sesión ni
+entrar con Google o Facebook: sus refresh se invalidan al deshabilitarla. Su access token ya emitido sigue
+sirviendo hasta que vence (máximo 2 horas). Un ADMIN no puede deshabilitar su propia cuenta.
+
+## Límite de intentos
+
+Registro, login, verificación de correo, recuperación de contraseña y acceso con Google o Facebook aceptan
+10 peticiones por minuto y por IP (`THROTTLE_AUTH_LIMITE`). Al superarlo responden `429`.
+
 ## Respuestas de error
 
 | Caso | HTTP | `error` |
@@ -38,5 +55,7 @@ El registro público solo crea cuentas CLIENTE: enviar `rol: "ADMIN"` responde `
 | Token vencido, inválido o de una sesión cerrada | 401 | `TOKEN_INVALIDO` |
 | Perfil sin permiso, o recurso de otro usuario | 403 | `PERMISO_DENEGADO` |
 | Cookie usada desde un origen no permitido | 403 | `ORIGEN_NO_PERMITIDO` |
+| Cuenta deshabilitada por un ADMIN | 403 | `USUARIO_DESHABILITADO` |
+| Demasiados intentos de login o registro en un minuto | 429 | `DEMASIADAS_SOLICITUDES` |
 
 Ante `TOKEN_INVALIDO`, la app debe llamar una vez a `POST /auth/refresh`; si también falla, volver al login.

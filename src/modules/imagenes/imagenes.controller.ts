@@ -5,7 +5,6 @@ import {
   HttpCode,
   Param,
   Post,
-  Req,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -20,8 +19,6 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
-import { memoryStorage } from 'multer';
 import { ApiErrores } from '../../common/dto/api-errores.decorator';
 import { UuidPipe } from '../../common/pipes/uuid.pipe';
 import {
@@ -33,7 +30,6 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Libro } from '../libros/entities/libro.entity';
 import { LibroExistePipe } from '../libros/pipes/libro-existe.pipe';
 import { Rol } from '../usuarios/entities/usuario.entity';
-import { tamanoMaximo } from './almacenamiento';
 import { ImagenResponseDto, SubirImagenDto } from './dto/imagen.dto';
 import { UsoImagen } from './entities/imagen.entity';
 import { ImagenesService } from './imagenes.service';
@@ -41,10 +37,8 @@ import { ImagenesService } from './imagenes.service';
 /** Recibe un archivo en memoria (campo "imagen") para validarlo antes de guardarlo. */
 const ConImagen = () =>
   UseInterceptors(
-    FileInterceptor('imagen', {
-      storage: memoryStorage(),
-      limits: { fileSize: tamanoMaximo(), files: 1 },
-    }),
+    // Almacenamiento en memoria y tamaño máximo: MulterModule en imagenes.module.ts.
+    FileInterceptor('imagen'),
   );
 
 const ERRORES_SUBIDA = [
@@ -77,13 +71,11 @@ export class ImagenesController {
   async subir(
     @UploadedFile() archivo: Express.Multer.File | undefined,
     @CurrentUser() usuario: UsuarioAutenticado,
-    @Req() req: Request,
   ): Promise<ImagenResponseDto> {
     return ImagenResponseDto.desde(
       await this.imagenes.guardar(archivo, {
         uso: UsoImagen.GENERAL,
         usuarioId: usuario.id,
-        req,
       }),
     );
   }
@@ -150,10 +142,9 @@ export class LibrosImagenesController {
     @Param('id', LibroExistePipe) libro: Libro,
     @UploadedFile() archivo: Express.Multer.File | undefined,
     @CurrentUser() usuario: UsuarioAutenticado,
-    @Req() req: Request,
   ): Promise<ImagenResponseDto> {
     return ImagenResponseDto.desde(
-      await this.imagenes.subirPortada(libro, archivo, usuario.id, req),
+      await this.imagenes.subirPortada(libro, archivo, usuario.id),
     );
   }
 
@@ -173,10 +164,9 @@ export class LibrosImagenesController {
     @Param('id', LibroExistePipe) libro: Libro,
     @UploadedFile() archivo: Express.Multer.File | undefined,
     @CurrentUser() usuario: UsuarioAutenticado,
-    @Req() req: Request,
   ): Promise<ImagenResponseDto> {
     return ImagenResponseDto.desde(
-      await this.imagenes.agregarAGaleria(libro, archivo, usuario.id, req),
+      await this.imagenes.agregarAGaleria(libro, archivo, usuario.id),
     );
   }
 }

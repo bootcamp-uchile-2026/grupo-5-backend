@@ -51,7 +51,8 @@ Los tres números deben coincidir; el workflow de publicación falla si el tag n
 4. GitHub Actions (`.github/workflows/docker-publish.yml`) verifica que el tag coincide con `package.json`,
    corre las pruebas e2e contra un PostgreSQL limpio y publica:
    - `montseastica/leeconnos-backend:0.4.1`
-   - `montseastica/leeconnos-backend:latest`
+
+   No se publica `latest`: el servidor siempre indica la versión exacta en `API_VERSION`.
 
    El avance se ve en la pestaña **Actions** del repositorio; la imagen, en Docker Hub.
 
@@ -87,12 +88,13 @@ Variables a revisar en el `.env` del servidor:
 | Variable | Valor en el servidor |
 |---|---|
 | `DOCKERHUB_USUARIO` | Usuario de Docker Hub donde se publicó la imagen |
-| `API_VERSION` | Versión a ejecutar, por ejemplo `0.4.0` |
+| `API_VERSION` | Versión a ejecutar, por ejemplo `0.5.0` |
 | `NODE_ENV` | `production` |
 | `JWT_SECRET` | 32 caracteres aleatorios o más (`openssl rand -hex 48`) |
 | `POSTGRES_PASSWORD` | Clave propia (solo letras y números) |
-| `CORS_ORIGIN` | URL de la Aplicación Web, por ejemplo `http://localhost:5173` mientras Front desarrolla |
-| `PUBLIC_URL` | URL pública de la API, para las URL de las imágenes: `http://3.131.220.134:3000` |
+| `CORS_ORIGIN` | Orígenes de la Aplicación Web separados por coma, por ejemplo `http://localhost:5173` mientras Front desarrolla. En producción no se acepta `*` |
+| `API_BIND` | `127.0.0.1` si se entra solo por HTTPS (Caddy); `0.0.0.0` para exponer también el puerto 3000 por HTTP |
+| `VOLUMENES` | Prefijo de los volúmenes. En este servidor, `grupo-5-backend`, para seguir usando la base existente |
 | `FRONTEND_URL` | URL de la Aplicación Web: los enlaces de los correos apuntan ahí (`/verificar-correo?token=...`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Servidor de correo para enviar los correos de verdad (ver abajo). Sin ellos, solo quedan en el log |
 | `COOKIE_SECURE` / `COOKIE_SAMESITE` | Ver sección 4 |
@@ -100,6 +102,35 @@ Variables a revisar en el `.env` del servidor:
 Si el servidor ya ejecutaba la API construida desde el código (Hito 2), **conservar el mismo `.env` y la
 misma carpeta**: el volumen `pgdata` mantiene los datos, y al arrancar la versión nueva las migraciones
 completan la base existente.
+
+La primera vez, en una base vacía, cargar los datos de prueba (en producción lo pide explícitamente):
+
+```bash
+docker compose exec api node dist/database/semillas/ejecutar.js --confirmar
+```
+
+### Pasar de 0.4.x a 0.5.0 (una sola vez)
+
+Desde la 0.5.0 el proyecto de Compose se llama `leeconnos` (antes tomaba el nombre de la carpeta,
+`grupo-5-backend`) y los volúmenes usan el prefijo de `VOLUMENES`. Para conservar los datos:
+
+1. Agregar al `.env`: `VOLUMENES=grupo-5-backend`, `API_VERSION=0.5.0`, `CORS_ORIGIN` con orígenes
+   concretos, un `JWT_SECRET` propio de 32 caracteres o más y `API_BIND` (ver la tabla).
+2. Detener el proyecto anterior **sin** `-v` (los volúmenes no se tocan):
+
+   ```bash
+   docker compose -p grupo-5-backend down
+   ```
+
+3. Levantar la versión nueva y revisar que responde con los datos de siempre:
+
+   ```bash
+   docker compose --profile https up -d
+   ```
+
+   ```bash
+   curl http://localhost:3000/health
+   ```
 
 ## 3. Desplegar y cambiar de versión
 
@@ -119,7 +150,7 @@ docker compose ps
 curl http://localhost:3000/health
 ```
 
-La respuesta incluye `"version":"0.4.0"`.
+La respuesta incluye `"version":"0.5.0"`.
 
 **Cambiar de versión** (subir o volver atrás), sin tocar el código:
 
@@ -153,7 +184,57 @@ docker compose exec api npm run typeorm -- migration:show
 docker compose exec api npm run typeorm -- migration:revert
 ```
 
-## 4. HTTPS y cookies de sesión
+## 4. HTTPS con Let's Encrypt y sslip.io
+
+La API se publica con HTTPS mediante **Caddy**, un proxy inverso que obtiene y renueva solo un
+certificado de **Let's Encrypt**. El dominio es gratuito: [sslip.io](https://sslip.io) resuelve
+`3-131-220-134.sslip.io` a la IP `3.131.220.134`, así que no hay que comprar ni configurar un DNS.
+
+```
+Cliente ──HTTPS:443──► Caddy (certificado Let's Encrypt) ──HTTP interno──► api:3000 ──► db:5432
+```
+
+Caddy corre en el perfil `https` de `docker-compose.yml` y su configuración está en `Caddyfile`. El
+certificado se guarda en el volumen `caddy_data`, así que no se vuelve a pedir en cada reinicio.
+
+### Activar HTTPS (una sola vez)
+
+1. En la consola de AWS, en el **Security Group** de la instancia, agregar reglas de entrada para los
+   puertos **80** (Let's Encrypt valida el dominio por ahí) y **443**, desde `0.0.0.0/0`.
+2. En el `.env` del servidor:
+
+   ```
+   DOMINIO=3-131-220-134.sslip.io
+   ```
+
+3. Levantar Caddy junto con la API:
+
+   ```bash
+   docker compose --profile https up -d
+   docker compose logs https | grep -i certificate
+   ```
+
+   Debe aparecer `certificate obtained successfully`.
+
+4. Actualizar las URLs de las imágenes ya subidas, que se guardaron con `http://IP:3000`:
+
+   ```bash
+   docker compose exec db psql -U leeconnos -c "UPDATE imagenes SET url = replace(url, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io'); UPDATE libros SET portada_url = replace(portada_url, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io'), galeria = array(SELECT replace(g, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io') FROM unnest(galeria) g);"
+   ```
+
+### Demostrar el acceso seguro
+
+```bash
+curl -sI https://3-131-220-134.sslip.io/health        # HTTP/2 200 y strict-transport-security
+curl -sI http://3-131-220-134.sslip.io/health         # 308: redirige a https
+curl -vs https://3-131-220-134.sslip.io/health 2>&1 | grep -E "issuer|expire date"   # Let's Encrypt
+```
+
+En el navegador, `https://3-131-220-134.sslip.io/docs` muestra el candado. Web y Mobile deben usar
+`https://3-131-220-134.sslip.io` como URL base de la API. El puerto 3000 sigue abierto por HTTP para no
+cortar a los clientes durante la transición; cuando todos usen HTTPS se puede cerrar en el Security Group.
+
+### Cookies de sesión de la Web
 
 La Aplicación Web guarda la sesión en cookies HttpOnly (`lcn_access`, `lcn_refresh`). El navegador solo
 las envía entre dominios distintos si son `SameSite=None; Secure`, y `Secure` exige HTTPS.
@@ -164,27 +245,15 @@ las envía entre dominios distintos si son `SameSite=None; Secure`, y `Secure` e
 | Web en `localhost:5173` y API en el servidor por IP | — | — | No funciona: usar HTTPS o el header `Authorization` |
 | Web y API en dominios distintos, ambos con HTTPS | `true` | `none` | Sí |
 
-Activar HTTPS con Caddy y [sslip.io](https://sslip.io) (un dominio gratuito que apunta a la IP del servidor):
+Si la Web se publica en otro dominio con HTTPS (por ejemplo en Google Cloud), agregar al `.env`:
 
-1. Abrir los puertos **80** y **443** en el Security Group de la instancia.
-2. En el `.env`:
+```
+COOKIE_SECURE=true
+COOKIE_SAMESITE=none
+CORS_ORIGIN=https://url-de-la-web,http://localhost:5173
+```
 
-   ```
-   DOMINIO=3-131-220-134.sslip.io
-   PUBLIC_URL=https://3-131-220-134.sslip.io
-   COOKIE_SECURE=true
-   COOKIE_SAMESITE=none
-   CORS_ORIGIN=https://url-de-la-web,http://localhost:5173
-   ```
-
-3. Levantar con el perfil `https`:
-
-   ```bash
-   docker compose --profile https up -d
-   ```
-
-Caddy pide y renueva solo el certificado. La API queda en `https://3-131-220-134.sslip.io` y Swagger en
-`/docs`. Safari bloquea las cookies de terceros aunque sean `SameSite=None`; la solución definitiva es
+Safari bloquea las cookies de terceros aunque sean `SameSite=None`; la solución definitiva es
 publicar Web y API bajo el mismo dominio (por ejemplo `app.dominio.cl` y `api.dominio.cl` con
 `COOKIE_DOMAIN=.dominio.cl`).
 
@@ -221,7 +290,9 @@ con `POST /auth/reenviar-verificacion`. Gmail permite unos 500 correos al día, 
 
 | Tarea | Comando |
 |---|---|
-| Logs de la API (cada línea lleva el `x-request-id`) | `docker compose logs -f api` |
+| Logs de la API en vivo (cada línea lleva el `x-request-id`) | `docker compose logs -f api` |
+| Archivos de log (rotación diaria, ver [`logging.md`](./logging.md)) | `docker compose exec api ls /app/logs` |
+| Eventos de una petición | `docker compose exec api sh -c 'grep -h "<requestId>" /app/logs/leeconnos-*.log'` |
 | Versión desplegada | `curl http://localhost:3000/health` |
 | Estado de las migraciones | `docker compose exec api npm run typeorm -- migration:show` |
 | Reponer stock antes de una demo | `docker compose exec api npm run db:reset-stock` |
