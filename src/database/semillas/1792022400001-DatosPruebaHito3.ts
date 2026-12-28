@@ -1,6 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
+ * Datos de prueba (no es una migración: se carga con npm run db:seed).
  * Hito 3: categorías del menú, 51 libros más, 10 cuentas, 5 libreros, reseñas, cupones y un club de lectura.
  * Contenido original: db/04-hito3-seed.sql. Es idempotente, así que también se
  * puede aplicar sobre una base creada con los scripts SQL de hitos anteriores.
@@ -56,7 +57,7 @@ INSERT INTO categorias (nombre, tipo, grupo, orden) VALUES
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------- usuarios
--- Misma contraseña de desarrollo que el Hito 2: "LeeConNos2026".
+-- Misma contraseña de desarrollo que las cuentas del Hito 2.
 INSERT INTO usuarios (id, nombre, apellido, email, password_hash, rol, generos_favoritos, email_verificado) VALUES
   -- Libreros (dueños de los perfiles diseñados por UX)
   ('bbbbbbbb-0000-4000-8000-000000000001', 'Gregorio', 'Samsa', 'gregorio@leeconnos.cl',

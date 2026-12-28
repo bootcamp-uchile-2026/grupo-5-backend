@@ -1,3 +1,6 @@
+/** Secretos de ejemplo que estuvieron publicados en .env.example. */
+const SECRETOS_PUBLICOS = new Set(['cambiar-este-secreto-de-desarrollo']);
+
 /**
  * Valida las variables de entorno al arrancar: si falta algo imprescindible la
  * aplicación no levanta, en vez de fallar más tarde en la primera petición.
@@ -14,8 +17,25 @@ export function validateEnv(
   const secreto =
     typeof config.JWT_SECRET === 'string' ? config.JWT_SECRET : '';
   if (!secreto) errores.push('JWT_SECRET es obligatoria');
-  else if (entorno === 'production' && secreto.length < 32) {
-    errores.push('JWT_SECRET debe tener al menos 32 caracteres en producción');
+  else if (entorno === 'production') {
+    if (secreto.length < 32)
+      errores.push(
+        'JWT_SECRET debe tener al menos 32 caracteres en producción',
+      );
+    if (SECRETOS_PUBLICOS.has(secreto))
+      errores.push(
+        'JWT_SECRET no puede ser el valor de ejemplo publicado en el repositorio',
+      );
+  }
+
+  // En producción CORS debe listar los orígenes de la Web: con * cualquier
+  // sitio podría usar la API con las cookies del usuario.
+  const cors =
+    typeof config.CORS_ORIGIN === 'string' ? config.CORS_ORIGIN.trim() : '';
+  if (entorno === 'production' && (cors === '' || cors === '*')) {
+    errores.push(
+      'CORS_ORIGIN debe listar los orígenes de la Web en producción (nunca *)',
+    );
   }
 
   for (const clave of [
@@ -24,6 +44,7 @@ export function validateEnv(
     'SEGUIMIENTO_PASO_SEGUNDOS',
     'IMAGEN_MAX_MB',
     'SMTP_PORT',
+    'THROTTLE_AUTH_LIMITE',
   ]) {
     const valor = config[clave];
     if (
@@ -33,6 +54,18 @@ export function validateEnv(
     ) {
       errores.push(`${clave} debe ser numérica`);
     }
+  }
+
+  const nivelLog = typeof config.LOG_LEVEL === 'string' ? config.LOG_LEVEL : '';
+  if (
+    nivelLog &&
+    !['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'].includes(
+      nivelLog,
+    )
+  ) {
+    errores.push(
+      'LOG_LEVEL debe ser error, warn, info, http, verbose, debug o silly',
+    );
   }
 
   // Cookies de sesión: SameSite=None solo funciona con Secure (HTTPS).

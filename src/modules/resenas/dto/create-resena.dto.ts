@@ -3,7 +3,6 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -31,22 +30,4 @@ export class CrearResenaDto {
   @MinLength(3)
   @MaxLength(2000)
   comentario: string;
-}
-
-/**
- * Body de POST /resenas (ruta del Hito 1). El libro va en el body; usuarioId se
- * acepta por compatibilidad pero se ignora: el autor siempre es el del token.
- */
-export class CreateResenaDto extends CrearResenaDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
-  libroId: string;
-
-  @ApiPropertyOptional({
-    deprecated: true,
-    description: 'Ignorado: el autor es el usuario del token',
-  })
-  @IsOptional()
-  @IsString()
-  usuarioId?: string;
 }

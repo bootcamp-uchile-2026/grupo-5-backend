@@ -83,6 +83,7 @@ export class LibrosService {
         { q: patron(filtros.q) },
       );
     }
+    if (filtros.isbn) qb.andWhere('l.isbn = :isbn', { isbn: filtros.isbn });
     // El género acepta tanto los de la API ("Policial") como las categorías del
     // menú de UX ("Romance", "Misterio y thriller"): el Front no necesita mapearlos.
     if (filtros.genero)

@@ -7,3 +7,11 @@ coverage
 test
 docs
 scripts/local-db
+.github
+.env.*
+*.pem
+uploads
+uploads-e2e
+logs
+paginas-wiki
+*.md

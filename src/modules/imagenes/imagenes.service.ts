@@ -1,11 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Request } from 'express';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Not, Repository } from 'typeorm';
 import {
   ImagenNoEncontradaException,
   ImagenRequeridaException,
@@ -23,13 +22,22 @@ interface OpcionesGuardar {
   uso: UsoImagen;
   libroId?: string | null;
   usuarioId: string;
-  req: Request;
 }
+
+/**
+ * Lo que se hace con la imagen recién registrada, en la misma transacción.
+ * Devuelve las imágenes que reemplazó, cuyos archivos se borran al confirmar.
+ */
+type DespuesDeGuardar = (tx: EntityManager, nueva: Imagen) => Promise<Imagen[]>;
 
 /**
  * Gestión de imágenes: valida el archivo, lo guarda en disco (UPLOADS_DIR),
  * registra sus metadatos en la tabla imagenes y lo deja disponible en el
- * servidor de archivos estáticos (/uploads/<archivo>).
+ * servidor de archivos estáticos.
+ *
+ * La URL se guarda relativa (/uploads/<archivo>): no depende del dominio ni del
+ * protocolo del servidor. Web y Mobile la combinan con la URL base de la API;
+ * las portadas externas (Open Library) siguen siendo URL completas.
  */
 @Injectable()
 export class ImagenesService {
@@ -39,41 +47,17 @@ export class ImagenesService {
   constructor(
     @InjectRepository(Imagen) private readonly repo: Repository<Imagen>,
     private readonly dataSource: DataSource,
-    private readonly config: ConfigService,
+    config: ConfigService,
   ) {
     this.directorio = directorioImagenes(config);
   }
 
-  async guardar(
+  /** Sube una imagen suelta (uso GENERAL, o asociada a un libro). */
+  guardar(
     archivo: Express.Multer.File | undefined,
     opciones: OpcionesGuardar,
   ): Promise<Imagen> {
-    if (!archivo?.buffer?.length) throw new ImagenRequeridaException();
-    const formato = FORMATOS[archivo.mimetype];
-    // El tipo declarado por el cliente no basta: se revisan los primeros bytes.
-    if (!formato || !formato.esValido(archivo.buffer)) {
-      throw new TipoImagenNoPermitidoException(archivo.mimetype);
-    }
-
-    const nombre = `${randomUUID()}.${formato.extension}`;
-    await writeFile(join(this.directorio, nombre), archivo.buffer);
-    try {
-      return await this.repo.save(
-        this.repo.create({
-          archivo: nombre,
-          nombreOriginal: archivo.originalname.slice(0, 255),
-          mime: archivo.mimetype,
-          tamano: archivo.size,
-          url: `${this.urlBase(opciones.req)}${RUTA_PUBLICA_IMAGENES}/${nombre}`,
-          uso: opciones.uso,
-          libroId: opciones.libroId ?? null,
-          subidoPor: opciones.usuarioId,
-        }),
-      );
-    } catch (error) {
-      await this.borrarArchivo(nombre);
-      throw error;
-    }
+    return this.registrar(archivo, opciones);
   }
 
   async obtener(id: string): Promise<Imagen> {
@@ -86,43 +70,54 @@ export class ImagenesService {
     return this.repo.find({ where: { libroId }, order: { creadoEn: 'ASC' } });
   }
 
-  /** Sube la portada de un libro y la deja como su portadaUrl. */
-  async subirPortada(
+  /**
+   * Sube la portada de un libro y la deja como su portadaUrl. La portada
+   * anterior (su registro y su archivo) se elimina: no quedan archivos huérfanos.
+   */
+  subirPortada(
     libro: Libro,
     archivo: Express.Multer.File | undefined,
     usuarioId: string,
-    req: Request,
   ): Promise<Imagen> {
-    const imagen = await this.guardar(archivo, {
-      uso: UsoImagen.PORTADA,
-      libroId: libro.id,
-      usuarioId,
-      req,
-    });
-    await this.dataSource
-      .getRepository(Libro)
-      .update(libro.id, { portadaUrl: imagen.url });
-    return imagen;
+    return this.registrar(
+      archivo,
+      { uso: UsoImagen.PORTADA, libroId: libro.id, usuarioId },
+      async (tx, nueva) => {
+        const anteriores = await tx.find(Imagen, {
+          where: {
+            libroId: libro.id,
+            uso: UsoImagen.PORTADA,
+            id: Not(nueva.id),
+          },
+        });
+        if (anteriores.length)
+          await tx.delete(
+            Imagen,
+            anteriores.map((a) => a.id),
+          );
+        await tx.update(Libro, libro.id, { portadaUrl: nueva.url });
+        return anteriores;
+      },
+    );
   }
 
   /** Agrega una imagen a la galería de la ficha del libro. */
-  async agregarAGaleria(
+  agregarAGaleria(
     libro: Libro,
     archivo: Express.Multer.File | undefined,
     usuarioId: string,
-    req: Request,
   ): Promise<Imagen> {
-    const imagen = await this.guardar(archivo, {
-      uso: UsoImagen.GALERIA,
-      libroId: libro.id,
-      usuarioId,
-      req,
-    });
-    await this.dataSource.query(
-      'UPDATE libros SET galeria = array_append(galeria, $1) WHERE id = $2',
-      [imagen.url, libro.id],
+    return this.registrar(
+      archivo,
+      { uso: UsoImagen.GALERIA, libroId: libro.id, usuarioId },
+      async (tx, nueva) => {
+        await tx.query(
+          'UPDATE libros SET galeria = array_append(galeria, $1) WHERE id = $2',
+          [nueva.url, libro.id],
+        );
+        return [];
+      },
     );
-    return imagen;
   }
 
   /**
@@ -146,13 +141,49 @@ export class ImagenesService {
   }
 
   /**
-   * PUBLIC_URL si está configurada (recomendado en el servidor); si no, el
-   * protocolo y host con que llegó la petición (respeta el proxy HTTPS).
+   * Valida el archivo, lo escribe en disco y lo registra junto con lo que haga
+   * `despues`, todo en una transacción. Si algo falla se borra el archivo nuevo;
+   * si todo sale bien, se borran los archivos de las imágenes reemplazadas.
    */
-  private urlBase(req: Request): string {
-    const publica = this.config.get<string>('PUBLIC_URL');
-    if (publica) return publica.replace(/\/$/, '');
-    return `${req.protocol}://${req.get('host')}`;
+  private async registrar(
+    archivo: Express.Multer.File | undefined,
+    opciones: OpcionesGuardar,
+    despues?: DespuesDeGuardar,
+  ): Promise<Imagen> {
+    if (!archivo?.buffer?.length) throw new ImagenRequeridaException();
+    const formato = FORMATOS[archivo.mimetype];
+    // El tipo declarado por el cliente no basta: se revisan los primeros bytes.
+    if (!formato || !formato.esValido(archivo.buffer)) {
+      throw new TipoImagenNoPermitidoException(archivo.mimetype);
+    }
+
+    const nombre = `${randomUUID()}.${formato.extension}`;
+    await writeFile(join(this.directorio, nombre), archivo.buffer);
+    let reemplazadas: Imagen[] = [];
+    let imagen: Imagen;
+    try {
+      imagen = await this.dataSource.transaction(async (tx) => {
+        const nueva = await tx.save(
+          tx.create(Imagen, {
+            archivo: nombre,
+            nombreOriginal: archivo.originalname.slice(0, 255),
+            mime: archivo.mimetype,
+            tamano: archivo.size,
+            url: `${RUTA_PUBLICA_IMAGENES}/${nombre}`,
+            uso: opciones.uso,
+            libroId: opciones.libroId ?? null,
+            subidoPor: opciones.usuarioId,
+          }),
+        );
+        reemplazadas = despues ? await despues(tx, nueva) : [];
+        return nueva;
+      });
+    } catch (error) {
+      await this.borrarArchivo(nombre);
+      throw error;
+    }
+    await Promise.all(reemplazadas.map((r) => this.borrarArchivo(r.archivo)));
+    return imagen;
   }
 
   private async borrarArchivo(nombre: string): Promise<void> {

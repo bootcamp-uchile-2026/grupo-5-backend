@@ -7,6 +7,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { ApiErrores } from '../../common/dto/api-errores.decorator';
+import { LimiteIntentos } from '../auth/decorators/limite-intentos.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Rol } from '../usuarios/entities/usuario.entity';
@@ -23,6 +24,7 @@ export class NewsletterController {
   constructor(private readonly newsletter: NewsletterService) {}
 
   @Public()
+  @LimiteIntentos()
   @Post('suscripciones')
   @ApiOperation({
     summary: 'Suscribirse al newsletter (formulario del Home y del footer)',

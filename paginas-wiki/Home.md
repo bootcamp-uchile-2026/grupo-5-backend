@@ -3,7 +3,7 @@
 API REST de **LeeConNos**, la tienda online de una librería independiente que traslada al mundo digital la
 recomendación personalizada de sus libreros.
 
-> Estado al cierre del **Hito 3** · versión **0.4.0** · Equipo 5 — Legión Atenea · Bootcamp DCC UChile.
+> Estado para la **Entrega Final** · versión **0.5.0** · Equipo 5 — Legión Atenea · Bootcamp DCC UChile.
 
 | Recurso | Enlace |
 |---|---|
@@ -21,6 +21,8 @@ recomendación personalizada de sus libreros.
 | Ver qué servicios hay y su estado | [Servicios](Servicios) |
 | Integrarte desde Web o Mobile (sesión, permisos) | [Autenticación y autorización](Autenticacion-y-Autorizacion) |
 | Subir portadas o imágenes de la galería | [Imágenes](Imagenes) |
+| Conocer las medidas de seguridad y HTTPS | [Seguridad](Seguridad) |
+| Revisar los logs o seguir una petición | [Logging y trazabilidad](Logging-y-Trazabilidad) |
 | Ver las tablas, el diagrama y las migraciones | [Modelo de datos y migraciones](Modelo-de-Datos-y-Migraciones) |
 | Publicar una versión o actualizar el servidor | [Versionado y despliegue](Versionado-y-Despliegue) |
 | Contribuir (ramas, commits, Pull Requests) | [Flujo de ramas y contribución](Flujo-de-Ramas-y-Contribucion) |
@@ -31,11 +33,11 @@ recomendación personalizada de sus libreros.
 
 | Métrica | Valor |
 |---|---|
-| Versión | 0.4.0 (`package.json`, tag `v0.4.0`, imagen `0.4.0`) |
+| Versión | 0.5.0 (`package.json`, tag `v0.5.0`, imagen `0.5.0`) |
 | Módulos de dominio | 19 |
-| Operaciones en Swagger | 116 |
-| Tablas | 24, creadas por 6 migraciones de TypeORM |
-| Pruebas e2e | 59, contra PostgreSQL real, también en GitHub Actions |
+| Operaciones en Swagger | 117 |
+| Tablas | 24, creadas por 7 migraciones de TypeORM |
+| Pruebas | 62 e2e contra PostgreSQL real (también en GitHub Actions) y 5 unitarias de logging |
 
 ## Qué es funcional y qué es dummy
 

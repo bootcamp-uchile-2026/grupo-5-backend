@@ -80,20 +80,6 @@ export class DireccionesController {
     );
   }
 
-  @Post(':id/predeterminada')
-  @HttpCode(200)
-  @ApiOperation({ summary: 'Usar esta dirección por defecto en el checkout' })
-  @ApiOkResponse({ type: DireccionGuardadaDto })
-  @ApiErrores(400, 401, [404, 'DIRECCION_NO_ENCONTRADA'])
-  async predeterminada(
-    @CurrentUser() usuario: UsuarioAutenticado,
-    @Param('id', UuidPipe) id: string,
-  ): Promise<DireccionGuardadaDto> {
-    return DireccionGuardadaDto.desde(
-      await this.direcciones.marcarPredeterminada(usuario.id, id),
-    );
-  }
-
   @Delete(':id')
   @HttpCode(204)
   @ApiOperation({

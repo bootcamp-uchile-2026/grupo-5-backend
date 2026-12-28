@@ -9,8 +9,8 @@ VERSION=$(node -p "require('./package.json').version" 2>/dev/null || sed -n 's/.
 IMAGEN="$USUARIO/leeconnos-backend"
 
 echo "Construyendo $IMAGEN:$VERSION ..."
-docker build -t "$IMAGEN:$VERSION" -t "$IMAGEN:latest" \
+# Solo la etiqueta de la versión: "latest" no dice qué versión es.
+docker build -t "$IMAGEN:$VERSION" \
   --label "org.opencontainers.image.version=$VERSION" .
 docker push "$IMAGEN:$VERSION"
-docker push "$IMAGEN:latest"
 echo "Publicada $IMAGEN:$VERSION"

@@ -23,7 +23,7 @@ están en [`docs/servicios.md`](https://github.com/bootcamp-uchile-2026/grupo-5-
 | Reseñas | Leer; escribir, editar y borrar la propia | Público / sesión |
 | Libreros | Perfiles, seguir, recomendaciones, colecciones, preguntas | Público / sesión / librero dueño |
 | Recomendaciones | Destacadas del Home, personalizadas | Público / sesión |
-| Listas de deseos | Listas, "Favoritos", agregar y quitar libros | Sesión |
+| Lista de deseos | Obtener la lista, agregar y quitar libros | Sesión |
 | Club de lectura | Clubes, participantes, hilos, comentarios, progreso | Público / sesión |
 | Newsletter | Suscribirse y darse de baja | Público |
 | Admin | Reponer el stock de prueba | ADMIN |

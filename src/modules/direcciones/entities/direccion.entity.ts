@@ -2,18 +2,35 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Usuario } from '../../usuarios/entities/usuario.entity';
 
 /** Dirección de despacho guardada por un usuario para reutilizarla al comprar. */
 @Entity('direcciones')
+@Index('idx_direcciones_usuario', ['usuarioId'])
+// Una sola dirección predeterminada por usuario.
+@Index('uq_direcciones_predeterminada', ['usuarioId'], {
+  unique: true,
+  where: 'predeterminada',
+})
 export class Direccion {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column({ name: 'usuario_id', type: 'uuid' })
   usuarioId: string;
+
+  @ManyToOne(() => Usuario, { onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'usuario_id',
+    foreignKeyConstraintName: 'direcciones_usuario_id_fkey',
+  })
+  usuario?: Usuario;
 
   @Column({ type: 'varchar', length: 40 })
   alias: string;

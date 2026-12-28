@@ -162,8 +162,7 @@ Errores: `CUPON_NO_ENCONTRADO` (404), `CUPON_VENCIDO`, `CUPON_AGOTADO`, `CUPON_M
 - **Reseñas, listas de deseos y club de lectura ahora requieren token para escribir** (antes eran públicas y se
   borraban al reiniciar). Leer reseñas, libreros y clubes sigue siendo público. El autor siempre es el usuario
   del token: `usuarioId` en el body se ignora.
-- `GET /listas-deseos/usuario/:usuarioId` solo responde para la propia cuenta (o ADMIN); preferir
-  `GET /listas-deseos`.
+- Las rutas para manejar varias listas de deseos se eliminaron en la 0.5.0: usar `/listas-deseos/favoritos`.
 
 ## Para la revisión: datos y stock
 

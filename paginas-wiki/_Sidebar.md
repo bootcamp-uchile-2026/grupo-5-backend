@@ -1,4 +1,4 @@
-**LeeConNos Backend · v0.4.0**
+**LeeConNos Backend · v0.5.0**
 
 - [Home](Home)
 
@@ -10,6 +10,8 @@
 - [Servicios](Servicios)
 - [Autenticación y autorización](Autenticacion-y-Autorizacion)
 - [Imágenes](Imagenes)
+- [Seguridad](Seguridad)
+- [Logging y trazabilidad](Logging-y-Trazabilidad)
 
 **Datos y despliegue**
 - [Modelo de datos y migraciones](Modelo-de-Datos-y-Migraciones)

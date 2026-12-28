@@ -80,7 +80,7 @@ export class ClubLecturaController {
     @Param('id', UuidPipe) id: string,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ClubResponseDto> {
-    return this.club.unirse(id, usuario.id, usuario);
+    return this.club.unirse(id, usuario.id);
   }
 
   @Delete(':id/unirse')
@@ -93,23 +93,6 @@ export class ClubLecturaController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ClubResponseDto> {
     return this.club.salir(id, usuario.id);
-  }
-
-  @Post(':id/participantes/:usuarioId')
-  @ApiBearerAuth()
-  @ApiOperation({
-    summary:
-      'Unirse a un club (ruta del Hito 1; solo la propia cuenta o ADMIN)',
-    deprecated: true,
-  })
-  @ApiCreatedResponse({ type: ClubResponseDto })
-  @ApiErrores(400, 401, 403, 404)
-  unirse(
-    @Param('id', UuidPipe) id: string,
-    @Param('usuarioId', UuidPipe) usuarioId: string,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ClubResponseDto> {
-    return this.club.unirse(id, usuarioId, usuario);
   }
 
   @Post(':id/hilos')
@@ -173,25 +156,7 @@ export class ClubLecturaController {
     @Body() dto: ActualizarProgresoDto,
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ProgresoResponseDto> {
-    return this.club.actualizarProgreso(id, usuario.id, usuario, dto);
-  }
-
-  @Put(':id/progreso/:usuarioId')
-  @ApiBearerAuth()
-  @ApiOperation({
-    summary:
-      'Actualizar progreso (ruta del Hito 1; solo la propia cuenta o ADMIN)',
-    deprecated: true,
-  })
-  @ApiOkResponse({ type: ProgresoResponseDto })
-  @ApiErrores(400, 401, 403, 404)
-  actualizarProgreso(
-    @Param('id', UuidPipe) id: string,
-    @Param('usuarioId', UuidPipe) usuarioId: string,
-    @Body() dto: ActualizarProgresoDto,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ProgresoResponseDto> {
-    return this.club.actualizarProgreso(id, usuarioId, usuario, dto);
+    return this.club.actualizarProgreso(id, usuario, dto);
   }
 
   @Public()

@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsISBN,
   IsOptional,
   IsString,
   Max,
@@ -14,6 +15,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { EstadoLibro, FormatoLibro } from '../entities/libro.entity';
+import { normalizarIsbn } from './create-libro.dto';
 
 export enum OrdenLibros {
   NOVEDADES = 'novedades',
@@ -50,6 +52,16 @@ export class BuscarLibrosDto {
   @MinLength(2)
   @MaxLength(80)
   q?: string;
+
+  @ApiPropertyOptional({
+    example: '9780553293357',
+    description:
+      'ISBN exacto, con o sin guiones. Entrega el libro en `items`, o una lista vacía si no está en el catálogo',
+  })
+  @IsOptional()
+  @Transform(normalizarIsbn)
+  @IsISBN()
+  isbn?: string;
 
   @ApiPropertyOptional({
     example: 'Ciencia ficción',

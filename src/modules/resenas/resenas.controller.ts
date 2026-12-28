@@ -24,7 +24,7 @@ import {
   UsuarioAutenticado,
 } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
-import { CreateResenaDto, CrearResenaDto } from './dto/create-resena.dto';
+import { CrearResenaDto } from './dto/create-resena.dto';
 import {
   ListarResenasQueryDto,
   ResenaResponseDto,
@@ -82,32 +82,11 @@ export class LibroResenasController {
   }
 }
 
-/** Rutas del Hito 1, ahora persistentes y con el autor tomado del token. */
+/** Mis reseñas: listar, editar y eliminar. */
 @ApiTags('reseñas')
 @Controller('resenas')
 export class ResenasController {
   constructor(private readonly resenas: ResenasService) {}
-
-  @Post()
-  @ApiBearerAuth()
-  @ApiOperation({
-    summary: 'Crear una reseña (equivale a POST /libros/:id/resenas)',
-  })
-  @ApiCreatedResponse({ type: ResenaResponseDto })
-  @ApiErrores(...ERRORES_CREAR)
-  async crear(
-    @Body() dto: CreateResenaDto,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<ResenaResponseDto> {
-    const { libroId, calificacion, titulo, comentario } = dto;
-    return ResenaResponseDto.desde(
-      await this.resenas.crear(libroId, usuario, {
-        calificacion,
-        titulo,
-        comentario,
-      }),
-    );
-  }
 
   @Get('mias')
   @ApiBearerAuth()
@@ -120,21 +99,6 @@ export class ResenasController {
     return (await this.resenas.listarDeUsuario(usuario.id)).map((r) =>
       ResenaResponseDto.desde(r),
     );
-  }
-
-  @Public()
-  @Get('libro/:libroId')
-  @ApiOperation({
-    summary:
-      'Reseñas de un libro (ruta del Hito 1; preferir GET /libros/:id/resenas)',
-  })
-  @ApiOkResponse({ type: [ResenaResponseDto] })
-  @ApiErrores(400, 404)
-  async porLibro(
-    @Param('libroId', UuidPipe) libroId: string,
-  ): Promise<ResenaResponseDto[]> {
-    return (await this.resenas.listarPorLibro(libroId, { page: 1, limit: 50 }))
-      .items;
   }
 
   @Patch(':id')

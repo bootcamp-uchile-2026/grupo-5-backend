@@ -10,7 +10,7 @@ export class LoginDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'LeeConNos2026' })
+  @ApiProperty({ example: 'tu-contraseña' })
   @IsString()
   @MinLength(1)
   @MaxLength(72)
