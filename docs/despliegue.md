@@ -88,7 +88,7 @@ Variables a revisar en el `.env` del servidor:
 | Variable | Valor en el servidor |
 |---|---|
 | `DOCKERHUB_USUARIO` | Usuario de Docker Hub donde se publicó la imagen |
-| `API_VERSION` | Versión a ejecutar, por ejemplo `0.5.0` |
+| `API_VERSION` | Versión a ejecutar, por ejemplo `0.5.1` |
 | `NODE_ENV` | `production` |
 | `JWT_SECRET` | 32 caracteres aleatorios o más (`openssl rand -hex 48`) |
 | `POSTGRES_PASSWORD` | Clave propia (solo letras y números) |
@@ -150,7 +150,7 @@ docker compose ps
 curl http://localhost:3000/health
 ```
 
-La respuesta incluye `"version":"0.5.0"`.
+La respuesta incluye `"version":"0.5.1"`.
 
 **Cambiar de versión** (subir o volver atrás), sin tocar el código:
 
@@ -216,11 +216,7 @@ certificado se guarda en el volumen `caddy_data`, así que no se vuelve a pedir 
 
    Debe aparecer `certificate obtained successfully`.
 
-4. Actualizar las URLs de las imágenes ya subidas, que se guardaron con `http://IP:3000`:
-
-   ```bash
-   docker compose exec db psql -U leeconnos -c "UPDATE imagenes SET url = replace(url, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io'); UPDATE libros SET portada_url = replace(portada_url, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io'), galeria = array(SELECT replace(g, 'http://3.131.220.134:3000', 'https://3-131-220-134.sslip.io') FROM unnest(galeria) g);"
-   ```
+Las imágenes subidas no hay que tocarlas: desde la 0.5.0 se guardan con ruta relativa (`/uploads/<archivo>`).
 
 ### Demostrar el acceso seguro
 

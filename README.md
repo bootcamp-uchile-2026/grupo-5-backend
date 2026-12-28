@@ -9,18 +9,18 @@ comprar, pagar y seguir un pedido. Suma perfiles de libreros con secciones curad
 recomendaciones según géneros e historial de compras, club de lectura, reseñas y listas de
 deseos. El catálogo se enriquece con metadatos de la API gratuita de **Open Library**.
 
-> Entrega Final del Bootcamp DCC — Universidad de Chile. Versión **0.5.0**.
+> Entrega Final del Bootcamp DCC — Universidad de Chile. Versión **0.5.1**.
 
 | Recurso | Enlace |
 |---|---|
-| Swagger con HTTPS | https://3-131-220-134.sslip.io/docs |
-| Swagger (HTTP, puerto 3000) | http://3.131.220.134:3000/docs |
-| URL base de la API | http://3.131.220.134:3000 |
-| Versión desplegada | http://3.131.220.134:3000/health |
+| Swagger | https://3-131-220-134.sslip.io/docs |
+| URL base de la API | https://3-131-220-134.sslip.io |
+| Versión desplegada | https://3-131-220-134.sslip.io/health |
 | Imagen en Docker Hub | [`montseastica/leeconnos-backend`](https://hub.docker.com/r/montseastica/leeconnos-backend) |
+| Pruebas y problemas conocidos | [`docs/pruebas.md`](./docs/pruebas.md) |
 | Estado frente a las bases del Hito 3 | [`docs/hito3-backend.md`](./docs/hito3-backend.md) |
 
-| Estado en el Hito 3 | Módulos | Persistencia |
+| Estado | Módulos | Persistencia |
 |---|---|---|
 | **Funcional** | auth (JWT con cookies HttpOnly, refresh y logout, verificación de correo, recuperación de contraseña, Google y Facebook), usuarios, direcciones guardadas, catálogo con filtros y categorías del menú, imágenes (portada y galería), carrito, cupones, pedidos (también como invitado), reseñas, libreros y preguntas al librero, recomendaciones, listas de deseos, club de lectura, newsletter | PostgreSQL (imágenes en disco) |
 | **Correos** | verificación de cuenta, recuperación de contraseña, pedidos, preguntas al librero | Se envían por SMTP si está configurado; si no, quedan en el log |
@@ -167,7 +167,7 @@ Antes de ejecutar el proyecto, asegúrate de tener instalados los siguientes com
    curl http://localhost:3000/health
    ```
 
-   Debe devolver `{"status":"ok","version":"0.5.0","db":"ok",...}`.
+   Debe devolver `{"status":"ok","version":"0.5.1","db":"ok",...}`.
 
 Si ya tienes un PostgreSQL propio, omite el paso 1 y apunta `DATABASE_URL` a esa base.
 
@@ -182,7 +182,7 @@ Otros scripts útiles:
 | `npm run db:reset` | Borra todas las tablas, vuelve a aplicar las migraciones y carga los datos de prueba |
 | `npm run db:reset-stock` | Repone el stock de los libros de prueba y cancela los pedidos pendientes de pago |
 | `npm run test` | Pruebas unitarias (logs, variables de entorno, servicios) |
-| `npm run test:e2e` | 73 pruebas de punta a punta contra la base configurada en `.env` |
+| `npm run test:e2e` | 74 pruebas de punta a punta contra la base configurada en `.env` |
 | `npm run lint` / `npm run format` | ESLint y Prettier |
 
 ## 5. Ejecución - Producción
@@ -190,11 +190,11 @@ Otros scripts útiles:
 En producción la API corre desde una imagen versionada publicada en Docker Hub
 ([`montseastica/leeconnos-backend`](https://hub.docker.com/r/montseastica/leeconnos-backend));
 el servidor no compila código en el despliegue. La versión de `package.json`, el tag de Git
-(`v0.5.0`, creado sobre `main`) y el tag de la imagen (`0.5.0`) coinciden. Docker Hub no
+(`v0.5.1`, creado sobre `main`) y el tag de la imagen (`0.5.1`) coinciden. Docker Hub no
 publica `latest`: el servidor siempre indica la versión exacta.
 
 1. **Publicar la imagen** de la versión de `package.json`. Hay dos formas:
-   - Automática: al crear el tag `v0.5.0` en `main`, GitHub Actions corre las pruebas y la
+   - Automática: al crear el tag de versión en `main`, GitHub Actions corre las pruebas y la
      publica (requiere los secrets `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`).
    - Manual, desde cualquier equipo con Docker:
 
@@ -203,7 +203,7 @@ publica `latest`: el servidor siempre indica la versión exacta.
      sh scripts/publicar-imagen.sh montseastica
      ```
 
-2. **Ejecutarla en el servidor**, con `DOCKERHUB_USUARIO=montseastica` y `API_VERSION=0.5.0`
+2. **Ejecutarla en el servidor**, con `DOCKERHUB_USUARIO=montseastica` y `API_VERSION=0.5.1`
    en el `.env`:
 
    ```bash
@@ -235,12 +235,12 @@ en [`docs/despliegue.md`](./docs/despliegue.md).
 |---|---|
 | Máquina | AWS EC2, Ubuntu, IP elástica `3.131.220.134` |
 | Carpeta del despliegue | `~/leeconnos-backend/grupo-5-backend` (ahí están `.env` y `docker-compose.yml`) |
-| Contenedores | `grupo-5-backend-api-1` (imagen `montseastica/leeconnos-backend`) y `grupo-5-backend-db-1` (`postgres:16.16-alpine`) |
+| Contenedores | `leeconnos-api-1` (imagen `montseastica/leeconnos-backend`), `leeconnos-db-1` (`postgres:16.16-alpine`) y `leeconnos-https-1` (Caddy) |
 | Volúmenes | `grupo-5-backend_pgdata` (base de datos), `grupo-5-backend_uploads` (imágenes), `grupo-5-backend_logs` (logs) y `grupo-5-backend_caddy_data` (certificado HTTPS) |
-| Puertos abiertos | 22 (SSH), 80 y 443 (HTTPS con Caddy) y 3000 (API por HTTP). El 5432 solo en `127.0.0.1` |
+| Puertos abiertos | 22 (SSH), 80 y 443 (HTTPS con Caddy) y 3000 (API por HTTP, solo hasta que Web y Mobile usen HTTPS). El 5432 solo en `127.0.0.1` |
 
-Los comandos de `docker compose` se ejecutan siempre desde esa carpeta: si se levanta desde
-otra, Docker crea una base de datos nueva y vacía.
+Los comandos de `docker compose` se ejecutan desde esa carpeta. Los volúmenes se eligen con
+`VOLUMENES=grupo-5-backend` en el `.env`: sin esa variable, Docker crea una base nueva y vacía.
 
 ## 6. Estructura del proyecto
 
@@ -255,7 +255,8 @@ src/
 ├── config/                 # Variables de entorno, orígenes permitidos y versión
 ├── database/
 │   ├── data-source.ts      # Conexión para la CLI de TypeORM
-│   └── migrations/         # Estructura y datos de prueba, versionados
+│   ├── migrations/         # Estructura de la base, versionada
+│   └── semillas/           # Datos de prueba (npm run db:seed)
 ├── common/                 # Componentes transversales
 │   ├── middleware/         # x-request-id, logs de entrada/salida, tiempo de ejecución
 │   ├── context/            # Request id disponible en cualquier capa
@@ -311,7 +312,7 @@ siempre refleja los servicios, DTO y validaciones vigentes.
 2. Accede a Swagger en tu navegador:
 
    - Local: http://localhost:3000/docs
-   - Desplegado: http://3.131.220.134:3000/docs
+   - Desplegado: https://3-131-220-134.sslip.io/docs
    - Especificación OpenAPI en JSON: `/docs-json`
 
 3. Para probar las rutas privadas: crea una cuenta en `POST /auth/registro` (o inicia
@@ -437,7 +438,7 @@ dependencias de producción y corre con un usuario sin privilegios. La publica G
 al crear un tag `vX.Y.Z` que coincida con `package.json`. Para construirla a mano:
 
 ```bash
-docker build -t montseastica/leeconnos-backend:0.5.0 .
+docker build -t montseastica/leeconnos-backend:0.5.1 .
 ```
 
 El detalle (secrets de Docker Hub, cambio de versión en el servidor, HTTPS y cookies) está en
@@ -466,8 +467,9 @@ log con su enlace. La configuración con Gmail está en
 
 | Versión | Contenido | Estado |
 |---|---|---|
+| 0.5.1 | Documentación al día con el servidor, resultados de pruebas y problemas conocidos; dependencia `semver` actualizada | **Desplegada** en el servidor (tag `v0.5.1` sobre `main`) |
 | 0.5.0 | Entrega final: logs en archivos con rotación diaria y `x-request-id`, datos sensibles ocultos en los logs, límite de intentos, Helmet, deshabilitar usuarios (HU13), cambio de contraseña, errores en español y sin `500` por datos inválidos, imágenes con ruta relativa, datos de prueba fuera de las migraciones, entidades alineadas con las migraciones, transacciones y configuración segura por defecto | Tag `v0.5.0` sobre `main` |
-| 0.4.3 | Los correos de "pregunta al librero" enlazan a `/perfil-librero?librero={slug}`, la ruta del Front | **Desplegada** en el servidor (tags `v0.4.3` y `hito-3`) |
+| 0.4.3 | Los correos de "pregunta al librero" enlazan a `/perfil-librero?librero={slug}`, la ruta del Front | Tags `v0.4.3` y `hito-3` |
 | 0.4.2 | Ejemplos de error propios en cada respuesta de Swagger | Tag `v0.4.2` |
 | 0.4.1 | Envío real de correos por SMTP | Tag `v0.4.1` |
 | 0.4.0 | Cierre del Hito 3: migraciones de TypeORM, imágenes, cookies HttpOnly, direcciones guardadas, preguntas al librero, Docker Hub | Tag `v0.4.0` |
