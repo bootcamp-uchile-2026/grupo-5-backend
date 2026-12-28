@@ -41,7 +41,7 @@ En Windows, clonar en una ruta corta (por ejemplo `C:\dev`): el PostgreSQL embeb
 | `npm run migration:run` / `migration:revert` | Aplicar las pendientes / revertir la última |
 | `npm run db:reset` | Borrar todas las tablas y volver a aplicar las migraciones |
 | `npm run db:reset-stock` | Reponer el stock de prueba antes de una demo |
-| `npm run test:e2e` | Las 59 pruebas de punta a punta |
+| `npm run test:e2e` | Las 74 pruebas de punta a punta |
 | `npm run lint` | ESLint y Prettier |
 
 ## Con Docker

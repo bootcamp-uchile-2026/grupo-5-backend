@@ -1,4 +1,4 @@
-**LeeConNos Backend · v0.5.0**
+**LeeConNos Backend · v0.5.1**
 
 - [Home](Home)
 
@@ -12,6 +12,7 @@
 - [Imágenes](Imagenes)
 - [Seguridad](Seguridad)
 - [Logging y trazabilidad](Logging-y-Trazabilidad)
+- [Pruebas y validación](Pruebas-y-Validacion)
 
 **Datos y despliegue**
 - [Modelo de datos y migraciones](Modelo-de-Datos-y-Migraciones)

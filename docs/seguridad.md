@@ -1,6 +1,6 @@
 # Seguridad
 
-Medidas de seguridad de la API de LeeConNos (versión 0.5.0).
+Medidas de seguridad de la API de LeeConNos (versión 0.5.1).
 
 ## Comunicación cifrada (HTTPS)
 
@@ -78,13 +78,13 @@ cualquier log, también en el query string. Detalle en [`logging.md`](./logging.
 
 ## Dependencias
 
-Revisión con `npm audit` el 2026-12-08:
+Revisión con `npm audit` el 2026-12-28:
 
 | Antes | Después de `npm audit fix` |
 |---|---|
 | 11 vulnerabilidades en producción (2 críticas, 5 altas, 4 moderadas) | 3 moderadas |
 
-Las 3 restantes (`glob` y `minimatch`) son internas de TypeORM y solo se corrigen con TypeORM 1.x, un
+Las 3 restantes (`typeorm`, `glob` y `minimatch`) vienen de TypeORM y solo se corrigen con TypeORM 1.x, un
 cambio mayor que puede romper las migraciones. Se aceptan porque esas librerías solo procesan los
 patrones fijos de rutas de migraciones y entidades, nunca datos de los usuarios.
 
