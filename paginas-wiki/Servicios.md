@@ -1,7 +1,7 @@
 # Servicios
 
 La fuente oficial de los contratos (rutas, DTO de entrada y salida, validaciones y errores) es **Swagger**:
-http://3.131.220.134:3000/docs. El detalle por servicio, las reglas de los dummy y los cambios de contrato
+https://3-131-220-134.sslip.io/docs. El detalle por servicio, las reglas de los dummy y los cambios de contrato
 están en [`docs/servicios.md`](https://github.com/bootcamp-uchile-2026/grupo-5-backend/blob/main/docs/servicios.md).
 
 ## Resumen
