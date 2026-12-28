@@ -6,7 +6,6 @@ import {
   FechasClubInvalidasException,
   HiloNoEncontradoException,
   NoEsParticipanteException,
-  PermisoDenegadoException,
 } from '../../common/exceptions/app.exceptions';
 import { UsuarioAutenticado } from '../auth/decorators/current-user.decorator';
 import { LibrosService } from '../libros/libros.service';
@@ -110,12 +109,7 @@ export class ClubLecturaService {
     );
   }
 
-  async unirse(
-    clubId: string,
-    usuarioId: string,
-    actual: UsuarioAutenticado,
-  ): Promise<ClubResponseDto> {
-    this.exigirMismoUsuario(usuarioId, actual);
+  async unirse(clubId: string, usuarioId: string): Promise<ClubResponseDto> {
     await this.club(clubId);
     await this.participantes
       .createQueryBuilder()
@@ -198,18 +192,17 @@ export class ClubLecturaService {
 
   async actualizarProgreso(
     clubId: string,
-    usuarioId: string,
-    actual: UsuarioAutenticado,
+    usuario: UsuarioAutenticado,
     dto: ActualizarProgresoDto,
   ): Promise<ProgresoResponseDto> {
-    this.exigirMismoUsuario(usuarioId, actual);
-    await this.exigirParticipante(clubId, { ...actual, id: usuarioId });
+    const usuarioId = usuario.id;
+    await this.exigirParticipante(clubId, usuario);
     const { affected } = await this.participantes.update(
       { clubId, usuarioId },
       { paginaActual: dto.paginaActual, porcentaje: dto.porcentaje },
     );
-    // Un ADMIN pasa exigirParticipante, pero el usuario indicado puede no ser
-    // participante del club: entonces no se actualizó ninguna fila.
+    // Un ADMIN pasa exigirParticipante aunque no participe del club: entonces
+    // no se actualizó ninguna fila.
     if (!affected) throw new NoEsParticipanteException();
     return ProgresoResponseDto.desde(
       await this.participantes.findOneOrFail({
@@ -254,12 +247,5 @@ export class ClubLecturaService {
       !(await this.participantes.existsBy({ clubId, usuarioId: usuario.id }))
     )
       throw new NoEsParticipanteException();
-  }
-
-  private exigirMismoUsuario(usuarioId: string, actual: UsuarioAutenticado) {
-    if (actual.rol !== Rol.ADMIN && actual.id !== usuarioId)
-      throw new PermisoDenegadoException(
-        'Solo puedes actuar en nombre de tu propia cuenta',
-      );
   }
 }

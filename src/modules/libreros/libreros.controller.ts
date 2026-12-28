@@ -30,7 +30,6 @@ import { CreatePerfilLibreroDto } from './dto/create-perfil-librero.dto';
 import {
   CreateColeccionDto,
   CreateRecomendacionDto,
-  CreateSeccionCuradaDto,
 } from './dto/create-seccion-curada.dto';
 import {
   ColeccionResponseDto,
@@ -206,40 +205,6 @@ export class LibrerosController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ): Promise<ColeccionResponseDto> {
     return this.libreros.crearColeccion(id, usuario, dto);
-  }
-
-  // ----- Rutas del Hito 1 ("sección curada" = recomendaciones) -----
-
-  @Public()
-  @Get(':id/seccion-curada')
-  @PARAM_ID
-  @ApiOperation({
-    summary:
-      'Sección curada (ruta del Hito 1; equivale a GET :id/recomendaciones)',
-    deprecated: true,
-  })
-  @ApiOkResponse({ type: [RecomendacionLibreroResponseDto] })
-  seccionCurada(
-    @Param('id') id: string,
-  ): Promise<RecomendacionLibreroResponseDto[]> {
-    return this.recomendaciones(id);
-  }
-
-  @Post(':id/seccion-curada')
-  @ApiBearerAuth()
-  @PARAM_ID
-  @ApiOperation({
-    summary:
-      'Agregar a la sección curada (ruta del Hito 1; equivale a POST :id/recomendaciones)',
-    deprecated: true,
-  })
-  @ApiCreatedResponse({ type: RecomendacionLibreroResponseDto })
-  agregarSeccionCurada(
-    @Param('id') id: string,
-    @Body() dto: CreateSeccionCuradaDto,
-    @CurrentUser() usuario: UsuarioAutenticado,
-  ): Promise<RecomendacionLibreroResponseDto> {
-    return this.libreros.recomendar(id, usuario, dto);
   }
 }
 

@@ -75,10 +75,6 @@ export class DireccionesService {
     });
   }
 
-  marcarPredeterminada(usuarioId: string, id: string): Promise<Direccion> {
-    return this.actualizar(usuarioId, id, { predeterminada: true });
-  }
-
   /** Si se borra la predeterminada, pasa a serlo la más antigua que quede. */
   async eliminar(usuarioId: string, id: string): Promise<void> {
     await this.dataSource.transaction(async (m) => {

@@ -28,7 +28,6 @@ está cada servicio y qué cambió respecto de los hitos anteriores, para coordi
 | `GET /usuarios/:id` | Dueño o ADMIN | Datos de una cuenta |
 | `PATCH /usuarios/:id` | Dueño o ADMIN | Nombre, géneros favoritos, avatar, contraseña |
 | `DELETE /usuarios/:id` | Dueño o ADMIN | Elimina la cuenta (`409` si tiene pedidos) |
-| `POST /usuarios`, `POST /usuarios/login` | Pública | Rutas del Hito 1; equivalen a `/auth/registro` y `/auth/login` (marcadas *deprecated*) |
 
 Las contraseñas se guardan con bcrypt y nunca se devuelven. El registro público solo crea cuentas CLIENTE.
 
@@ -98,8 +97,8 @@ PENDIENTE_PAGO ──pago aprobado──▶ PAGADO
 
 ### Recomendaciones
 
-`GET /recomendaciones/usuario/:usuarioId?limite=5` (pública) mantiene la respuesta del Hito 1 (`libroId`, `titulo`,
-`genero`, `score`, `motivo`) y el parámetro `limite` (10 por defecto), pero ahora se calcula con datos reales: 0.6 si el género es uno de los favoritos del usuario + 0.4 si ya compró
+`GET /recomendaciones/para-mi?limite=5` (con sesión) devuelve `libroId`, `titulo`, `genero`, `score` y `motivo`;
+`limite` es 10 por defecto. Se calcula con datos reales: 0.6 si el género es uno de los favoritos del usuario + 0.4 si ya compró
 libros de ese género (pedidos pagados). Excluye lo ya comprado y lo que no tiene stock.
 
 ## 2. Dummy con reglas predecibles
@@ -155,8 +154,8 @@ Para la demo, con el valor por defecto un despacho llega a `ENTREGADO` 4 minutos
 
 ## 3. Persistencia
 
-Todos los módulos guardan sus datos en PostgreSQL; ninguno usa memoria. Las rutas antiguas que
-duplican a otras aparecen como *deprecated* en Swagger, con la ruta que las reemplaza.
+Todos los módulos guardan sus datos en PostgreSQL; ninguno usa memoria. Las rutas
+antiguas que duplicaban a otras se eliminaron en la 0.5.0 (ver la sección 8).
 
 ## 4. Códigos de error
 
@@ -187,7 +186,7 @@ Web y Mobile deben revisar estos puntos:
 | Antes (Hito 1) | Ahora (Hito 2) |
 |---|---|
 | Login devolvía un token simulado | JWT real. Las rutas privadas exigen `Authorization: Bearer` |
-| `POST /usuarios` devolvía el usuario | Devuelve `{ accessToken, tokenType, expiresIn, usuario }`. Ruta nueva recomendada: `/auth/registro` |
+| `POST /usuarios` devolvía el usuario | Devuelve `{ accessToken, tokenType, expiresIn, usuario }`. En la 0.5.0 se eliminó: usar `/auth/registro` |
 | Se podía registrar cualquier `rol` | El registro público solo acepta `CLIENTE` |
 | `GET /libros` devolvía un arreglo | Devuelve `{ items, total, page, limit, totalPages }` |
 | Crear, editar y borrar libros era abierto | Requiere rol LIBRERO o ADMIN |
@@ -251,7 +250,6 @@ Campos nuevos del libro: `calificacion`, `opiniones`, `ventas`, `precioAnterior`
 
 | Método y ruta | Acceso | Qué hace |
 |---|---|---|
-| `POST /resenas`, `GET /resenas/libro/:libroId` | Token / Pública | Rutas del Hito 1, ahora persistentes; el autor es el del token |
 | `GET /resenas/mias` | Token | Mis reseñas |
 | `PATCH`/`DELETE /resenas/:id` | Autor o ADMIN | Editar o borrar |
 | `GET /libreros` | Pública | Libreros con seguidores |
@@ -359,8 +357,7 @@ await fetch(`${API}/libros/${id}/portada`, {
 |---|---|---|
 | `GET /direcciones` | Sesión | Mis direcciones, la predeterminada primero |
 | `POST /direcciones` | Sesión | `{ alias, nombreReceptor, calle, comuna, region, telefono, rut?, ciudad?, codigoPostal?, predeterminada? }`. Hasta 10; la primera queda predeterminada |
-| `PATCH /direcciones/:id` | Sesión | Editar |
-| `POST /direcciones/:id/predeterminada` | Sesión | Usarla por defecto |
+| `PATCH /direcciones/:id` | Sesión | Editar; con `{ "predeterminada": true }` queda por defecto |
 | `DELETE /direcciones/:id` | Sesión | Eliminar; si era la predeterminada, pasa a serlo la más antigua |
 
 En `POST /pedidos` (con sesión):
@@ -454,8 +451,16 @@ ni entrar con Google o Facebook. Un ADMIN no puede deshabilitar su propia cuenta
   /listas-deseos/favoritos/libros/{id}`. Se eliminaron las 8 rutas para manejar varias listas, que ningún
   cliente usaba, y los campos `usuarioId`, `nombre`, `esParaRegalo` y `esFavoritos` de la respuesta.
 - **Mensajes de validación en español** en `detalles`.
-- `GET /recomendaciones/usuario/{id}` ahora exige sesión (la propia cuenta o ADMIN) y está *deprecated*:
-  usar `GET /recomendaciones/para-mi`.
-- Rutas *deprecated* (siguen funcionando): `POST /resenas` y `GET /resenas/libro/{id}` →
-  `/libros/{id}/resenas`;
-  `POST /direcciones/{id}/predeterminada` → `PATCH /direcciones/{id}`.
+- **Rutas antiguas eliminadas.** Duplicaban a otras y ni Web ni Mobile las usaban:
+
+| Eliminada | Usar |
+|---|---|
+| `POST /usuarios` | `POST /auth/registro` |
+| `POST /usuarios/login` | `POST /auth/login` |
+| `POST /resenas` | `POST /libros/{id}/resenas` |
+| `GET /resenas/libro/{id}` | `GET /libros/{id}/resenas` |
+| `GET /recomendaciones/usuario/{id}` | `GET /recomendaciones/para-mi` |
+| `GET` y `POST /libreros/{id}/seccion-curada` | `GET` y `POST /libreros/{id}/recomendaciones` |
+| `POST /direcciones/{id}/predeterminada` | `PATCH /direcciones/{id}` con `{ "predeterminada": true }` |
+| `POST /club-lectura/{id}/participantes/{usuarioId}` | `POST /club-lectura/{id}/unirse` |
+| `PUT /club-lectura/{id}/progreso/{usuarioId}` | `PUT /club-lectura/{id}/progreso` |

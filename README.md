@@ -235,7 +235,7 @@ en [`docs/despliegue.md`](./docs/despliegue.md).
 |---|---|
 | Máquina | AWS EC2, Ubuntu, IP elástica `3.131.220.134` |
 | Carpeta del despliegue | `~/leeconnos-backend/grupo-5-backend` (ahí están `.env` y `docker-compose.yml`) |
-| Contenedores | `grupo-5-backend-api-1` (imagen `montseastica/leeconnos-backend`) y `grupo-5-backend-db-1` (`postgres:16-alpine`) |
+| Contenedores | `grupo-5-backend-api-1` (imagen `montseastica/leeconnos-backend`) y `grupo-5-backend-db-1` (`postgres:16.16-alpine`) |
 | Volúmenes | `grupo-5-backend_pgdata` (base de datos), `grupo-5-backend_uploads` (imágenes), `grupo-5-backend_logs` (logs) y `grupo-5-backend_caddy_data` (certificado HTTPS) |
 | Puertos abiertos | 22 (SSH), 80 y 443 (HTTPS con Caddy) y 3000 (API por HTTP). El 5432 solo en `127.0.0.1` |
 
