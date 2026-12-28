@@ -50,6 +50,6 @@ versión se aplican al arrancar.
 | Componente | Detalle |
 |---|---|
 | Máquina | AWS EC2, Ubuntu, IP elástica 3.131.220.134 |
-| Contenedores | `api` (imagen de Docker Hub), `db` (`postgres:16-alpine`), `https` opcional (Caddy) |
+| Contenedores | `api` (imagen de Docker Hub), `db` (`postgres:16.16-alpine`), `https` opcional (Caddy) |
 | Puertos abiertos | 22 (SSH), 3000 (API por HTTP), 80 y 443 (HTTPS con Caddy). El 5432 nunca |
 | HTTPS | `https://3-131-220-134.sslip.io`, certificado de Let's Encrypt renovado por Caddy. Ver [Seguridad](Seguridad) |

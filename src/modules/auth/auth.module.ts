@@ -5,7 +5,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsuariosModule } from '../usuarios/usuarios.module';
-import { AuthController, UsuariosAuthController } from './auth.controller';
+import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { SesionCookiesService } from './sesion-cookies.service';
 import { CuentaService } from './cuenta.service';
@@ -37,7 +37,7 @@ import { SocialAuthService } from './social-auth.service';
       }),
     }),
   ],
-  controllers: [AuthController, UsuariosAuthController],
+  controllers: [AuthController],
   providers: [
     AuthService,
     CuentaService,

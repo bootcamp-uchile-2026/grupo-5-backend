@@ -45,7 +45,7 @@ Se usa el formato [Conventional Commits](https://www.conventionalcommits.org/):
 
 Ejemplos:
 ```
-feat(recomendaciones): agregar endpoint GET /recomendaciones/usuario/:id
+feat(recomendaciones): agregar endpoint GET /recomendaciones/para-mi
 fix(libros): corregir validación de ISBN vacío
 docs: actualizar README con instrucciones de instalación
 ```

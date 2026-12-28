@@ -42,9 +42,6 @@ export class CreateRecomendacionDto {
   destacada?: boolean;
 }
 
-/** Nombre del Hito 1 para el mismo body. */
-export class CreateSeccionCuradaDto extends CreateRecomendacionDto {}
-
 export class CreateColeccionDto {
   @ApiProperty({ example: 'Para cuando todo te parece absurdo' })
   @IsString()

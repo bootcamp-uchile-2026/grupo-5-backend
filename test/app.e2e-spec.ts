@@ -452,11 +452,10 @@ describe('LeeConNos API (e2e)', () => {
     });
 
     it('las recomendaciones usan el historial real de compras', async () => {
-      const yo = (await http.get('/auth/me').set(auth())).body;
-      // Solo el propio usuario o un ADMIN: revela gustos e historial de compras.
-      await http.get(`/recomendaciones/usuario/${yo.id}`).expect(401);
+      // Exige sesión: revela gustos e historial de compras.
+      await http.get('/recomendaciones/para-mi').expect(401);
       const res = await http
-        .get(`/recomendaciones/usuario/${yo.id}`)
+        .get('/recomendaciones/para-mi')
         .set(auth())
         .expect(200);
       // Compró "Fundación": se le recomienda el resto de ciencia ficción, no el mismo libro.
@@ -470,7 +469,7 @@ describe('LeeConNos API (e2e)', () => {
       expect(
         (
           await http
-            .get(`/recomendaciones/usuario/${yo.id}`)
+            .get('/recomendaciones/para-mi')
             .set(auth())
             .query({ limite: 2 })
         ).body,
@@ -791,20 +790,23 @@ describe('LeeConNos API (e2e)', () => {
         .expect(409);
       expect(duplicada.body.error).toBe('RESENA_DUPLICADA');
 
-      // Ruta del Hito 1, ahora con el autor tomado del token.
-      const legado = await http
-        .post('/resenas')
+      // Sin compra pagada queda sin verificar.
+      const sinCompra = await http
+        .post(`/libros/${DUNE}/resenas`)
         .set(auth())
-        .send({ libroId: DUNE, calificacion: 5, comentario: 'Épico' })
+        .send({ calificacion: 5, comentario: 'Épico' })
         .expect(201);
-      expect(legado.body.verificada).toBe(false);
+      expect(sinCompra.body.verificada).toBe(false);
       const otro = await login('cliente@leeconnos.cl');
       await http
-        .patch(`/resenas/${legado.body.id}`)
+        .patch(`/resenas/${sinCompra.body.id}`)
         .set({ Authorization: `Bearer ${otro}` })
         .send({ calificacion: 1 })
         .expect(403);
-      await http.delete(`/resenas/${legado.body.id}`).set(auth()).expect(204);
+      await http
+        .delete(`/resenas/${sinCompra.body.id}`)
+        .set(auth())
+        .expect(204);
       expect(
         (await http.get('/resenas/mias').set(auth())).body.map(
           (r: { libroId: string }) => r.libroId,
@@ -1705,7 +1707,7 @@ describe('LeeConNos API (e2e)', () => {
       expect(res.body.error).toBe('FECHAS_CLUB_INVALIDAS');
     });
 
-    it('un ADMIN no puede actualizar el progreso de quien no participa (403, no 500)', async () => {
+    it('un ADMIN que no participa del club no puede registrar progreso (403, no 500)', async () => {
       const admin = await login('admin@leeconnos.cl');
       const club = await http
         .post('/club-lectura')
@@ -1716,28 +1718,36 @@ describe('LeeConNos API (e2e)', () => {
           fechaInicio: '2026-12-01',
         })
         .expect(201);
-      const yo = (await http.get('/auth/me').set(auth())).body;
-      const otro = (
-        await http
-          .get('/auth/me')
-          .set('Authorization', `Bearer ${await login('librero@leeconnos.cl')}`)
-      ).body;
-      // El creador participa: el ADMIN puede actualizar su progreso.
-      await http
-        .put(
-          `/club-lectura/${club.body.id as string}/progreso/${yo.id as string}`,
-        )
-        .set('Authorization', `Bearer ${admin}`)
-        .send({ paginaActual: 10, porcentaje: 5 })
-        .expect(200);
+      const ruta = `/club-lectura/${club.body.id as string}/progreso`;
+      const progreso = { paginaActual: 10, porcentaje: 5 };
+      // El creador participa.
+      await http.put(ruta).set(auth()).send(progreso).expect(200);
       const res = await http
-        .put(
-          `/club-lectura/${club.body.id as string}/progreso/${otro.id as string}`,
-        )
+        .put(ruta)
         .set('Authorization', `Bearer ${admin}`)
-        .send({ paginaActual: 10, porcentaje: 5 })
+        .send(progreso)
         .expect(403);
       expect(res.body.error).toBe('NO_ES_PARTICIPANTE');
+    });
+
+    it('las rutas antiguas duplicadas ya no existen', async () => {
+      const id = FUNDACION;
+      for (const [metodo, ruta] of [
+        ['post', '/usuarios'],
+        ['post', '/usuarios/login'],
+        ['post', '/resenas'],
+        ['get', `/resenas/libro/${id}`],
+        ['get', `/recomendaciones/usuario/${id}`],
+        ['get', `/libreros/${id}/seccion-curada`],
+        ['post', `/libreros/${id}/seccion-curada`],
+        ['post', `/direcciones/${id}/predeterminada`],
+        ['post', `/club-lectura/${id}/participantes/${id}`],
+        ['put', `/club-lectura/${id}/progreso/${id}`],
+      ] as const)
+        expect({
+          ruta,
+          status: (await http[metodo](ruta).set(auth())).status,
+        }).toEqual({ ruta, status: 404 });
     });
 
     it('un JSON mal formado responde 400 JSON_INVALIDO con su x-request-id', async () => {
